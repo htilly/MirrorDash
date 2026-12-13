@@ -1,0 +1,75 @@
+# Upstream backlog
+
+Ideas and fixes that may be proposed to [Menturan/MirrorDash](https://github.com/Menturan/MirrorDash) (or
+its SDK) one day, so nothing is forgotten. **Nothing here has been sent upstream:** no issue, PR or comment is
+opened there until the owner of this fork decides to.
+
+Each item: what, why, where in the code, a suggested change, and its status (`idea`, `ready`, `sent: <link>`).
+
+---
+
+## 1. Emoji on the mirror
+
+**Status:** idea
+
+**What:** let modules show emoji (🍂 🎄 ⛷️ 🐣 ☀️), as an option next to Lucide icons.
+
+**Why:** some modules read better with them, for example a countdown to a school holiday or Christmas that
+children look at. MagicMirror modules use them a lot, so porting one to MirrorDash today means redrawing it
+(found while porting MMM-Skollov to `mirrordash-skollov`, which now uses Lucide icons instead).
+
+**Today:**
+- DESIGN.md (*Icons*): "No emoji and no coloured icons." The SDK's MODULE_AGENTS.md says the same.
+- The image installs no colour emoji font (`scripts/configure_image.sh` has only `fonts-liberation`, plus Inter
+  in `mirrordash_core/static/fonts`), so an emoji shows as a box or in black and white in the kiosk browser,
+  even if a module uses one anyway.
+
+**Suggested change:**
+1. Install `fonts-noto-color-emoji` in the image (about 10 MB) and add it to the font stack after Inter, so
+   emoji render in colour in the kiosk and in the admin page's preview.
+2. Loosen the design rule from "never" to "Lucide by default; emoji only as a look the owner chooses",
+   e.g. a module's `layout`/"Look" setting with *Icons* and *Emoji*. Keeps the calm default.
+3. `mirrordash-sdk validate`: no error for emoji in a template; perhaps a note when there is no setting to turn
+   them off.
+
+**Open questions:** does Noto Color Emoji render well in the kiosk's WebKit at large sizes (a 4em hero)?
+Cost in image size and memory on a Pi 3?
+
+---
+
+## 2. The SDK's dev mirror runs no modules on macOS
+
+**Status:** idea
+
+**What:** `uvx mirrordash-sdk start` starts the mirror on a Mac, but the module host crashes, so no module
+is shown.
+
+**Why:** `mirrordash_core/features/modules/forkserver.py` calls `prctl(PR_SET_DUMPABLE, ...)` through libc,
+which only Linux has: `AttributeError: dlsym(RTLD_DEFAULT, prctl): symbol not found`, and the host is
+restarted again and again. MODULE_GUIDE.md's tutorial assumes a working dev mirror.
+
+**Suggested change:** skip the Linux-only hardening (`prctl`, and anything else of the sandbox's) when
+`sys.platform != "linux"`, with one warning in the log that modules run unsandboxed in development. The Pi
+keeps the full sandbox.
+
+**Found:** 2026-12-13, mirrordash 0.21.5 from PyPI, macOS, Python 3.14.
+
+---
+
+## 3. MCP endpoint
+
+**Status:** idea, running in this fork (`mirrordash_core/features/mcp/`, see FORK.md)
+
+**What:** `POST /mcp`, a Model Context Protocol server with its own token, so an AI assistant can read
+status and logs, turn the screen, brightness and privacy on and off, and change modules' settings. Answers
+[discussion #6](https://github.com/Menturan/MirrorDash/discussions/6).
+
+**Before proposing:** upstream wants no MCP endpoint in the core before 1.0 (discussion #6), so wait for 1.0,
+and run it on the real mirror for a while first. Tests are in `tests/test_mcp.py`.
+
+---
+
+## Not for upstream
+
+- App updates from this fork's GitHub releases (`mirrordash_core/features/updates/source.py`) and the
+  fork-only workflows: these exist only because this is a fork.

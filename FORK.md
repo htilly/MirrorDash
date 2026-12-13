@@ -9,6 +9,8 @@ A fork of [Menturan/MirrorDash](https://github.com/Menturan/MirrorDash) with two
 
 The OS still comes from upstream: its update bundles are signed with upstream's key, and nothing here changes the OS.
 
+Ideas that may be proposed upstream one day are collected in [UPSTREAM.md](UPSTREAM.md); nothing there has been sent.
+
 ## MCP
 
 Off until a token is made: admin page, *Settings* → *MCP* → **Create Token**. The assistant then reaches the mirror at `http://mirrordash.local/mcp` with `Authorization: Bearer <token>`. In Claude Code:
