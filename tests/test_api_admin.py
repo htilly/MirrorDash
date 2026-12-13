@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import re
 from pathlib import Path
@@ -13,6 +14,7 @@ from mirrordash_core.admin import BOOT_ID, hash_password
 from mirrordash_core.app import app
 from mirrordash_core.features.modules.service import install_module, uninstall_module
 from mirrordash_core.features.settings.globals_schema import get_globals_schema
+from mirrordash_core.features.updates import source
 from mirrordash_core.features.updates.service import (
     check_core_update,
     rebuild_venv,
@@ -574,7 +576,7 @@ def test_get_globals_schema():
 SAME_PYTHON = {"update_available": True, "needs_python": None, "latest_version": "1.1.0"}
 
 @patch("mirrordash_core.features.updates.service.load_config")
-@patch("mirrordash_core.features.updates.service.asyncio.to_thread", new_callable=AsyncMock)
+@patch("mirrordash_core.features.updates.service.source.newest_release", new_callable=AsyncMock)
 @patch("mirrordash_core.features.updates.service.get_core_version", return_value="1.0.0")
 def test_core_update_check_up_to_date(mock_version, mock_to_thread, mock_load, client):
     """Core update check returns update_available=False when versions match."""
@@ -590,7 +592,7 @@ def test_core_update_check_up_to_date(mock_version, mock_to_thread, mock_load, c
 
 
 @patch("mirrordash_core.features.updates.service.load_config")
-@patch("mirrordash_core.features.updates.service.asyncio.to_thread", new_callable=AsyncMock)
+@patch("mirrordash_core.features.updates.service.source.newest_release", new_callable=AsyncMock)
 @patch("mirrordash_core.features.updates.service.get_core_version", return_value="1.0.0")
 def test_core_update_check_update_available(mock_version, mock_to_thread, mock_load, client):
     """Core update check returns update_available=True when PyPI has a newer version."""
@@ -606,7 +608,7 @@ def test_core_update_check_update_available(mock_version, mock_to_thread, mock_l
 
 
 @patch("mirrordash_core.features.updates.service.load_config")
-@patch("mirrordash_core.features.updates.service.asyncio.to_thread", new_callable=AsyncMock)
+@patch("mirrordash_core.features.updates.service.source.newest_release", new_callable=AsyncMock)
 @patch("mirrordash_core.features.updates.service.get_core_version", return_value="1.0.0")
 def test_core_update_check_pypi_error(mock_version, mock_to_thread, mock_load, client):
     """Core update check returns 502 when PyPI is unreachable."""
@@ -643,10 +645,9 @@ def test_core_update_success(mock_version, mock_create_task, mock_exec, mock_res
     assert "Restarting" in data["message"]
     mock_create_task.assert_called_once()
     install = mock_exec.call_args_list[0].args
-    assert ("--prerelease=explicit" in install) is prerelease
-    assert ("mirrordash==1.1.0" in install) is prerelease  # the pin is what lets a test version in, not its dependencies
-    assert "--prerelease=allow" not in install
-    assert install[install.index("--refresh-package") + 1] == "mirrordash"  # a fresh index, not uv's cache
+    # The release's own wheel (source.py), a test version too; never a pre-release of a dependency
+    assert install[-1] == "mirrordash @ https://github.com/htilly/MirrorDash/releases/download/v1.1.0/mirrordash-1.1.0-py3-none-any.whl"
+    assert not any(argument.startswith("--prerelease") for argument in install)
 
 
 @patch("mirrordash_core.features.updates.service.check_core_update", new=AsyncMock(return_value=SAME_PYTHON))
@@ -707,20 +708,27 @@ def test_package_key_names_a_module_by_its_package():
     assert package_key("not a requirement!") is None
 
 
-@pytest.mark.parametrize("prerelease, expected", [(False, "0.4.0"), (True, "0.5.0rc1")])
-@patch("mirrordash_core.features.updates.service.get_core_version", return_value="0.4.0")
+@pytest.mark.parametrize("prerelease, expected", [(False, "0.4.0.post1"), (True, "0.5.0rc1")])
+@patch("mirrordash_core.features.updates.service.get_core_version", return_value="0.4.0.post1")
 def test_core_update_check_offers_test_versions_only_when_opted_in(mock_version, prerelease, expected, client):
-    """With "Test versions" on, the newest pre-release on PyPI is offered; otherwise only final releases."""
-    pypi = {"info": {"version": "0.4.0"},
-            "releases": {"0.3.9": [{}], "0.4.0": [{}], "0.5.0rc1": [{}], "0.6.0rc1": []}}  # no files: never offered
-    response_body = MagicMock()
-    response_body.__enter__.return_value.read.return_value = json.dumps(pypi).encode()
+    """The app comes from the fork's GitHub releases (source.py): the newest one whose wheel is attached, a
+    pre-release only with "Test versions" on, never an OS image's or a draft."""
+    def release(tag, wheel=True, **more):
+        return {"tag_name": tag, "assets": [{"name": source.wheel_name(tag[1:])}] if wheel else [], **more}
+    releases = [release("v0.3.9"), release("v0.4.0.post1"), release("v0.5.0rc1", prerelease=True),
+                release("v0.6.0rc1", wheel=False, prerelease=True),  # no wheel: never offered
+                release("v0.7.0", draft=True), release("v0.9.0-os1")]
+    pyproject = {"content": base64.b64encode(b'[project]\nrequires-python = ">=3.14"\n').decode()}
+
+    async def fetch(url, **kwargs):
+        return releases if url == source.RELEASES_URL else pyproject
     config = {**MOCK_CONFIG, "system": {**MOCK_CONFIG.get("system", {}), "prerelease": prerelease}}
     with patch("mirrordash_core.features.updates.service.load_config", return_value=config), \
-         patch("mirrordash_core.features.updates.service.urllib.request.urlopen", return_value=response_body):
+         patch("mirrordash_core.features.updates.source.fetch_json_cached", side_effect=fetch):
         data = call(check_core_update).json()
     assert data["latest_version"] == expected
     assert data["update_available"] is prerelease
+    assert data["needs_python"] is None
 
 
 @patch("shutil.disk_usage")
@@ -798,7 +806,7 @@ def test_rebuild_venv_installs_the_core_only(mock_paths, mock_commit, mock_prepa
 
     with patch("mirrordash_core.features.updates.service.uv_pip", side_effect=fake_uv_pip):
         response = call(rebuild_venv)
-    assert response.status_code == 200 and installed == ["mirrordash==1.0.0"]
+    assert response.status_code == 200 and installed == [source.requirement("1.0.0")]
     assert module_site.calls == [] and module_site.kept is None
     mock_commit.assert_awaited_once()
 
@@ -1701,7 +1709,7 @@ def test_rebuild_in_safe_mode_reinstalls_the_version_that_didnt_start(mock_commi
                return_value=(tmp_path / "venv", tmp_path / "venv_b", tmp_path / "venv_a")), \
          patch("mirrordash_core.features.updates.service.uv_pip", side_effect=fake_uv_pip):
         response = call(rebuild_venv)
-    assert response.status_code == 200 and installed == ["mirrordash==0.9.0"]
+    assert response.status_code == 200 and installed == [source.requirement("0.9.0")]
 
 
 def test_needed_python_reads_requires_python():
@@ -1739,7 +1747,7 @@ def test_an_app_update_brings_the_newest_python_patch_on_a_mirror(mock_create_ta
         monkeypatch.setenv("UV_PYTHON_INSTALL_DIR", "/storage/mirrordash/python")
     else:
         monkeypatch.delenv("UV_PYTHON_INSTALL_DIR", raising=False)
-    with patch.object(service, "check_core_update", AsyncMock(return_value={"update_available": True})), \
+    with patch.object(service, "check_core_update", AsyncMock(return_value={"update_available": True, "latest_version": "1.1.0"})), \
          patch.object(service, "run", side_effect=fake_run), patch.object(service, "uv_pip", side_effect=fake_uv_pip), \
          patch("mirrordash_core.venv.run", side_effect=fake_run), patch.object(service, "venv_swap", fake_swap):
         asyncio.run(service.update_core())
@@ -1788,7 +1796,7 @@ def test_an_update_to_a_newer_python_tries_every_module_first(mock_modules, mock
         response = call(lambda: service.update_core(skip))
     assert calls[0] == ("uv", "python", "install", "3.15")
     mock_prepare.assert_awaited_once_with(force_clean=True, python="3.15")
-    assert ("uv", "pip", "install", "mirrordash==1.0.0") in calls
+    assert ("uv", "pip", "install", source.requirement("1.0.0")) in calls
     assert module_site.fresh and module_site.python == "/storage/mirrordash/venv_b/bin/python"
     if case == "one doesn't":
         assert response.status_code == 409 and "mirrordash_news" in response.json()["detail"]

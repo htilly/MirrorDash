@@ -1,0 +1,51 @@
+name: Attach the app to a fork's release
+
+# This fork's mirrors take the app from its GitHub releases, not from PyPI
+# (mirrordash_core/features/updates/source.py): a published vX.Y.Z release gets the wheel attached here.
+# OS image releases (-osN) skip this, and so does upstream, which publishes to PyPI (publish.yml). See FORK.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.repository != 'Menturan/MirrorDash' && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-os')
+    uses: ./.github/workflows/test.yml
+
+  attach:
+    name: Build and attach the wheel
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write  # to add the wheel to the release
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # Mirrors look for mirrordash-<the tag's version>-py3-none-any.whl, so the two must be the same
+      - name: Check the tag matches pyproject.toml
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Release tag $TAG does not match pyproject.toml version $VERSION (expected v$VERSION)"
+            exit 1
+          fi
+
+      - name: Build package distribution
+        run: uv build --wheel
+
+      - name: Attach the wheel to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/*.whl --clobber

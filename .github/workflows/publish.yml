@@ -11,12 +11,12 @@ permissions:
 
 jobs:
   test:
-    if: startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-os')
+    if: github.repository == 'Menturan/MirrorDash' && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-os')
     uses: ./.github/workflows/test.yml
 
   build:
     name: Build package
-    if: startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-os')
+    if: github.repository == 'Menturan/MirrorDash' && startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-os')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 

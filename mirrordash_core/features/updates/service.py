@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Updates: MirrorDash itself from PyPI into the next A/B venv (venv.py), and the whole OS as a signed
-RAUC bundle from GitHub into the card's other half; both by hand from the Updates card and nightly."""
+"""Updates: MirrorDash itself from this fork's GitHub releases (source.py) into the next A/B venv (venv.py),
+and the whole OS as a signed RAUC bundle from GitHub into the card's other half; both by hand from the
+Updates card and nightly."""
 
 import asyncio
-import json
 import logging
 import os
 import re
 import shutil
 import sys
 import time
-import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -21,6 +20,7 @@ from mirrordash_core import notifications
 from mirrordash_core.config import get_core_version, load_config, version_key
 from mirrordash_core.features.logs.saved import save_log
 from mirrordash_core.features.modules.trial import UPDATE_TRIES
+from mirrordash_core.features.updates import source
 from mirrordash_core.features.updates.clock import carry_clock
 from mirrordash_core.features.updates.download import download, partial_file
 from mirrordash_core.fetch import fetch_json_cached, rate_limit_reset
@@ -44,8 +44,6 @@ from mirrordash_core.venv import (
 logger = logging.getLogger("mirrordash.core.updates")
 
 
-PYPI_URL = "https://pypi.org/pypi/mirrordash/json"
-
 
 def prerelease_enabled() -> bool:
     """Whether this mirror opted in to test versions (pre-releases) of MirrorDash."""
@@ -53,33 +51,14 @@ def prerelease_enabled() -> bool:
 
 
 async def check_core_update() -> dict:
-    """Check PyPI for a newer release of mirrordash-core.
+    """Check this fork's GitHub releases (source.py) for a newer MirrorDash.
 
-    Returns the currently installed version, the latest version on PyPI,
+    Returns the currently installed version, the newest released one,
     and a boolean indicating whether an update is available.
     """
-    # Resolve the currently installed version
     current_version = get_core_version()
-
-    # Fetch latest version from PyPI without blocking the event loop, and the Python it needs
-    def _fetch_pypi_version(prerelease: bool) -> tuple[str, str | None]:
-        """(the newest version, the Python it requires)."""
-        try:
-            with urllib.request.urlopen(PYPI_URL, timeout=8) as response:
-                package_info = json.loads(response.read())
-        except Exception as exc:
-            raise RuntimeError(f"PyPI request failed: {exc}") from exc
-        if not prerelease:
-            # PyPI's latest is always a final release
-            return package_info["info"]["version"], package_info["info"].get("requires_python")
-        # A version whose files were all withdrawn (yanked) on PyPI isn't one to install
-        releases = {version: [file for file in files if not file.get("yanked")]
-                    for version, files in package_info["releases"].items()}
-        newest = max((version for version, files in releases.items() if files), key=version_key)
-        return newest, releases[newest][0].get("requires_python")
-
     try:
-        latest_version, requires_python = await asyncio.to_thread(_fetch_pypi_version, prerelease_enabled())
+        latest_version, requires_python = await source.newest_release(prerelease_enabled())
     except RuntimeError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
@@ -97,7 +76,7 @@ async def check_core_update() -> dict:
 
 
 def needed_python(requires_python: str | None) -> str | None:
-    """The newer Python a release needs ("3.15"), from PyPI's requires_python, or None when the
+    """The newer Python a release needs ("3.15"), from its requires-python, or None when the
     running one will do (or the requirement doesn't read)."""
     try:
         allowed = SpecifierSet(requires_python or "")
@@ -131,14 +110,13 @@ async def _update_to_new_python(python: str, version: str, skip: tuple[str, ...]
     if code != 0:
         raise HTTPException(status_code=500, detail=f"Installing Python {python} failed: {err.strip()}")
     modules = [module for module in installed_modules() if module["name"] not in skip]  # from the running module site
-    prerelease_arguments = ["--prerelease=explicit"] if prerelease_enabled() else []  # only the pinned mirrordash==X.YrcN, never its dependencies
     paths = get_venv_paths()
     old_venv = paths[0] if paths else None  # the venv this one replaces, read before the swap
     try:
         # The site is switched in with the venv; launch.sh's fallback to venv_old switches back to the old one
         async with venv_swap(force_clean=True, python=python) as new_venv_python, \
                 module_host.packages(new_venv_python, fresh=True) as site:
-            code, _, err = await uv_pip(new_venv_python, "install", *prerelease_arguments, f"mirrordash=={version}")
+            code, _, err = await uv_pip(new_venv_python, "install", source.requirement(version))
             if code != 0:
                 raise HTTPException(status_code=500, detail=f"Upgrade failed: {err.strip()}")
             await carry_clock(old_venv, new_venv_python)
@@ -211,16 +189,8 @@ async def update_core(skip: tuple[str, ...] = ()) -> dict:
     logger.info(f"Upgrading mirrordash (current version: {current_version})")
     try:
         async with venv_swap() as python:
-            # --refresh-package: ask PyPI again instead of trusting uv's cached index (PyPI lets it be
-            # cached for up to 10 minutes), or a version published moments ago isn't seen yet.
-            install_arguments = ["--upgrade", "--refresh-package", "mirrordash"]
-            requirement = "mirrordash"
-            if prerelease_enabled():
-                # "explicit" lets only a requirement that names a pre-release be one, so the new version is
-                # pinned; "allow" would let every dependency be an alpha too (aiomqtt 3.0.0a1 broke MQTT)
-                install_arguments.append("--prerelease=explicit")
-                requirement = f"mirrordash=={info['latest_version']}"
-            code, _, err = await uv_pip(python, "install", *install_arguments, requirement)
+            # The wheel of the release itself: a test version too, and never a pre-release of a dependency
+            code, _, err = await uv_pip(python, "install", "--upgrade", source.requirement(info["latest_version"]))
             if code != 0:
                 logger.error(f"mirrordash upgrade failed: {err}")
                 raise HTTPException(status_code=500, detail=f"Upgrade failed: {err}")
@@ -258,7 +228,9 @@ async def rebuild_venv() -> dict:
     logger.info(f"Rebuilding venv: installing mirrordash (version: {current_version})")
     try:
         async with venv_swap(force_clean=True) as python:
-            code, _, err = await uv_pip(python, "install", "mirrordash" if current_version == "unknown" else f"mirrordash=={current_version}")
+            if current_version == "unknown":
+                current_version = (await source.newest_release(False))[0]
+            code, _, err = await uv_pip(python, "install", source.requirement(current_version))
             if code != 0:
                 logger.error(f"Failed to install mirrordash: {err}")
                 raise HTTPException(status_code=500, detail=f"Failed to install core: {err}")

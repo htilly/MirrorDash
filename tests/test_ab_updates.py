@@ -391,12 +391,16 @@ def test_the_os_update_interface_stays_the_same():
 
 
 def test_test_versions_skip_a_withdrawn_release(monkeypatch):
+    """A release is withdrawn by deleting it or taking its wheel off (features/updates/source.py)."""
     import asyncio
-    import io
-    import json
-    releases = {"0.9.0": [{"requires_python": ">=3.14"}], "0.10.0rc1": [{"requires_python": ">=3.14", "yanked": True}]}
-    answer = json.dumps({"info": {"version": "0.9.0"}, "releases": releases}).encode()
-    monkeypatch.setattr(service.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(answer))
+
+    from mirrordash_core.features.updates import source
+    releases = [{"tag_name": "v0.9.0", "assets": [{"name": source.wheel_name("0.9.0")}]},
+                {"tag_name": "v0.10.0rc1", "prerelease": True, "assets": []}]
+
+    async def fetch(url, **kwargs):
+        return releases if url == source.RELEASES_URL else None
+    monkeypatch.setattr(source, "fetch_json_cached", fetch)
     monkeypatch.setattr(service, "prerelease_enabled", lambda: True)
     assert asyncio.run(service.check_core_update())["latest_version"] == "0.9.0"
 
