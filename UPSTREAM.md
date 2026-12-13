@@ -32,6 +32,10 @@ children look at. MagicMirror modules use them a lot, so porting one to MirrorDa
 3. `mirrordash-sdk validate`: no error for emoji in a template; perhaps a note when there is no setting to turn
    them off.
 
+**Workaround today:** a module can ship its emoji as inline SVG images (Twemoji, CC-BY 4.0): they render in
+colour without a font. `mirrordash-skollov` does so, with a *Look* setting (Emoji by default, or Icons). A font
+in the image would save every module from carrying its own copies.
+
 **Open questions:** does Noto Color Emoji render well in the kiosk's WebKit at large sizes (a 4em hero)?
 Cost in image size and memory on a Pi 3?
 
