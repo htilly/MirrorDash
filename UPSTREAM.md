@@ -73,6 +73,43 @@ and run it on the real mirror for a while first. Tests are in `tests/test_mcp.py
 
 ---
 
+## 4. A calm look by default, and a colour look allowed beside it
+
+**Status:** idea
+
+**What:** make the rule explicit for every module: its **default look follows DESIGN.md** (black, white and
+greys, the few accents sparingly, Lucide outlines). A module **may also offer a second look** that the owner
+chooses, with colours, team colours, coloured status, emoji and so on. A colour look is never the default.
+
+**Why:** the calm black-and-white mirror is what makes MirrorDash readable through glass, and a new user
+should get it whatever modules they install. But many MagicMirror modules people port have colour as their
+point (a league table with team colours, open/closed in green and red), and their users expect it.
+Today DESIGN.md only says "no coloured icons" and "accents are low-saturation and rare", so a porter either
+breaks the rule or drops what the original looked like. Found while porting `mirrordash-shl` and
+`mirrordash-openinghours`: both now have a *Look* setting, *Mirror grey* by default and *Colour* (the
+original's) as the choice; `mirrordash-skollov` does the same with emoji (item 1).
+
+**Today:**
+- DESIGN.md (*Colours*, *Icons*): the palette and "no emoji and no coloured icons"; nothing about a module
+  offering another look.
+- `mirrordash-sdk validate` doesn't look at colours at all.
+
+**Suggested change:**
+1. DESIGN.md: one paragraph, *A module's looks*: "The default follows this page. A module may offer other
+   looks in a setting the owner chooses (for example *Look*: *Mirror* / *Colour*); colour is never the
+   default."
+2. A shared convention for the setting, so every module reads the same on the admin page: the key `look`,
+   the first value the mirror's (`"mirror"` or `"grey"`), titles *Mirror* and *Colour*. Perhaps a standard
+   setting the core offers (like `show_header`), passed to the template as `look`.
+3. `mirrordash-sdk validate`: a note (not an error) when a template uses colours outside the design tokens
+   and the schema has no `look` setting, and an error when `look`'s default is a colour look.
+4. MODULE_GUIDE.md / MODULE_AGENTS.md: the same rule, so AI-assisted ports get it right the first time.
+
+**Open questions:** one global "allow colour looks" switch in Settings on top (an owner who wants a strictly
+calm mirror)? Should the core own the palette of the colour look, or each module?
+
+---
+
 ## Not for upstream
 
 - App updates from this fork's GitHub releases (`mirrordash_core/features/updates/source.py`) and the
