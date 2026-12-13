@@ -151,6 +151,9 @@
     <!-- API: loaded on its own, re-rendered after every change -->
     <div hx-get="/admin/panels/system/api-access" hx-trigger="load" hx-swap="outerHTML"></div>
 
+    <!-- MCP: loaded on its own, re-rendered after every change -->
+    <div hx-get="/admin/panels/system/mcp" hx-trigger="load" hx-swap="outerHTML"></div>
+
     <!-- Wi-Fi: loaded on its own (a scan takes a moment) -->
     <div hx-get="/admin/panels/wifi" hx-trigger="load" hx-swap="outerHTML"></div>
 

@@ -1,0 +1,43 @@
+<!-- MCP card (Settings tab): one token for an AI assistant. Re-rendered after every change. -->
+<section class="card" id="mcp-card" style="margin-top: 24px;">
+    <h2><i class="fas fa-robot" aria-hidden="true"></i> MCP</h2>
+    <p class="panel-subtitle">Lets an AI assistant (Claude and others) run the mirror: the screen, privacy mode, turning modules on and off, changing their settings and reading the logs. Off until you create a token. Give the token only to an assistant you trust: it can do more than the API's.</p>
+
+    {% if new_token %}
+    <div style="display: grid; gap: 8px;">
+        <label for="mcp-token-value" style="font-size: 0.85rem; color: white;">Your new token. Copy it now: it isn't shown again.</label>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <input type="text" id="mcp-token-value" class="form-control" readonly value="{{ new_token }}"
+                   style="flex: 1 1 240px; font-family: var(--mono-family); font-size: 0.8rem;" onclick="this.select()">
+            <!-- navigator.clipboard needs https; the mirror is plain http on the home network -->
+            <button type="button" class="btn secondary"
+                    onclick="const f = document.getElementById('mcp-token-value'); f.select(); document.execCommand('copy'); showGlobal('Token copied.', 'success');">
+                <i class="fas fa-copy" aria-hidden="true"></i> Copy
+            </button>
+        </div>
+    </div>
+    {% elif created %}
+    <p style="font-size: 0.85rem; margin: 0;">MCP is on, with a token created on {{ created }}.</p>
+    {% else %}
+    <p style="font-size: 0.85rem; margin: 0;">MCP is off.</p>
+    {% endif %}
+
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;">
+        <button type="button" class="btn primary" hx-post="/admin/panels/system/mcp/create"
+                hx-target="#mcp-card" hx-swap="outerHTML" hx-disabled-elt="this"
+                {% if created %}hx-confirm="Create a new token? The old one stops working, so put the new one wherever the old one was."{% endif %}>
+            <i class="fas fa-plus" aria-hidden="true"></i> {% if created %}Create New Token{% else %}Create Token{% endif %}
+        </button>
+        {% if created %}
+        <button type="button" class="btn danger" hx-post="/admin/panels/system/mcp/remove"
+                hx-target="#mcp-card" hx-swap="outerHTML" hx-disabled-elt="this"
+                hx-confirm="Turn MCP off? The assistant can't reach the mirror until you create a new token.">
+            <i class="fas fa-trash-alt" aria-hidden="true"></i> Turn MCP Off
+        </button>
+        {% endif %}
+    </div>
+    <p class="field-description" style="font-size: 0.75rem; color: var(--text-muted); margin: 12px 0 0 0;">
+        The assistant's address for the mirror is <code>{{ address }}</code>, with the token as <code>Authorization: Bearer &lt;token&gt;</code>.
+        The token travels unencrypted on your home network, like the API's.
+    </p>
+</section>
