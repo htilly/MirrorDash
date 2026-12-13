@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.repository == 'Menturan/MirrorDash'  # a fork has no website to publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 
