@@ -110,6 +110,34 @@ calm mirror)? Should the core own the palette of the colour look, or each module
 
 ---
 
+## 5. Calendar: the event's location, and only its first line
+
+**Status:** idea (for the module [Menturan/mirrordash-calendar](https://github.com/Menturan/mirrordash-calendar), not the core)
+
+**What:** two settings in the calendar module, per calendar or for the instance:
+1. **Show location**: the event's `LOCATION` under or after its title (the classroom of a lesson).
+2. **First line of the title only**: cut the title at its first line break.
+
+**Why:** a school schedule as an ICS feed (here one per child, one instance each, "Märta: Schema") has the
+room in `LOCATION` and a `SUMMARY` with more lines after the subject (teacher, group). MagicMirror's calendar
+does both (`showLocation: true`, and a `customEvents` transform that cuts at the first `\n`), which is what
+the family's mirror uses today; without them the room is missing and the title runs on until it is cut with
+"…". Found when moving the children's schedules from MagicMirror to MirrorDash.
+
+**Today:**
+- `mirrordash_calendar/plugin.py` reads `summary`, `dtstart`, `dtend` and the repeat rule; `location` isn't
+  read.
+- `templates/widget.html` shows `ev.time_str` (start–end, fine as it is) and `ev.summary`, on one line with
+  `text-overflow: ellipsis`.
+
+**Suggested change:**
+1. Read `str(event.get("location", ""))` with the summary; show it in the list look as a second, dimmed line
+   under the title (`--color-standard-gray`), only when the setting is on and the event has one.
+2. `title_first_line` (default off): `summary.splitlines()[0].strip()` when on.
+3. Tests with an ICS event that has a location and a multi-line summary.
+
+---
+
 ## Not for upstream
 
 - App updates from this fork's GitHub releases (`mirrordash_core/features/updates/source.py`) and the
