@@ -70,13 +70,17 @@ jobs:
             rauc
 
       # RAUC_KEY signs the update bundle (see RELEASING.md). sudo drops the environment unless told
-      # to keep it. Without the key the build would make no bundle, so it stops right away instead.
+      # to keep it. Without the key the build makes the image alone, to flash a card (a fork without the
+      # key); a test version (a tag) needs the bundle, so that stops right away instead.
       - name: Build OS image and update bundle
         env:
           RAUC_KEY: ${{ secrets.RAUC_KEY }}
           OS_TAG: ${{ inputs.tag }}
         run: |
-          if [ -z "$RAUC_KEY" ]; then echo "::error::The RAUC_KEY secret is missing (see RELEASING.md)"; exit 1; fi
+          if [ -z "$RAUC_KEY" ]; then
+            if [ -n "$OS_TAG" ]; then echo "::error::The RAUC_KEY secret is missing (see RELEASING.md): a test version needs the signed bundle"; exit 1; fi
+            echo "::warning::No RAUC_KEY secret: the image only, no update bundle"
+          fi
           sudo --preserve-env=RAUC_KEY,OS_TAG bash scripts/build_image.sh
 
       - name: Save Image as Workflow Artifact
