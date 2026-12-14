@@ -138,6 +138,63 @@ the family's mirror uses today; without them the room is missing and the title r
 
 ---
 
+## 6. Clock: the week number
+
+**Status:** idea (for the module [Menturan/mirrordash-clock](https://github.com/Menturan/mirrordash-clock), not the core)
+
+**What:** a switch **Show week number** (default off) that adds the ISO week to the date: *måndag 14
+december · vecka 51*.
+
+**Why:** in Sweden (and the Nordics, Germany) the week number is how school, work and holidays are planned
+("lovet är vecka 8"). MagicMirror's clock has it (`showWeek: true`), and the family's mirror shows it today.
+Found when comparing that mirror's modules with MirrorDash's before moving.
+
+**Today:** `templates/clock.html` formats the date in the browser with `Intl.DateTimeFormat` (`dateStyle`
+or `yyyy-MM-dd`, line 77); `Intl` has no week number, so nothing gives it.
+
+**Suggested change:**
+1. `config_schema.json`: `show_week` (boolean, default false), shown for the layouts that have a date line
+   (the same `show_if` as `date_format`).
+2. `clock.html`: the ISO 8601 week in a few lines of JavaScript (the Thursday of the current week, then
+   `Math.ceil((thatThursday - Jan 1) / 7 days)`), computed in the clock's own time zone, appended to the date
+   line after " · ", with the word from the translations (`week`: "vecka", "week", "Woche", "semaine").
+   ISO, not the US count: weeks start on Monday and week 1 is the one with the year's first Thursday, so
+   29 December 2026 is week 53 and 1 January 2027 is still week 53.
+3. A test for the year boundary (28 Dec 2026 → 53, 4 Jan 2027 → 1) and one that the line is absent when off.
+
+---
+
+## 7. Weather: sunrise and sunset
+
+**Status:** idea (for the module [Menturan/mirrordash-weather](https://github.com/Menturan/mirrordash-weather), not the core)
+
+**What:** a switch **Show sunrise and sunset** (default off) for one line under today's weather: the
+next one first, *upp 08:41 · ner 14:48* with Lucide's `sunrise` and `sunset` icons.
+
+**Why:** in a Nordic winter (or summer) the sun's times change by minutes a day and are worth a glance.
+MagicMirror's weather has it (`showSun: true`), and the family's mirror shows it today. Found when
+comparing that mirror's modules with MirrorDash's before moving.
+
+**Today:** `plugin.py` asks Open-Meteo for `current`, `daily` (code, max, min) and `hourly`; SMHI's
+forecast (`snow1g`) has no sun times at all, and neither has the module's `current` dict.
+
+**Suggested change:**
+1. Work the times out on the mirror instead of asking a provider, so it works with all four providers the
+   same (SMHI included) and costs no call: NOAA's solar equations (declination and the equation of time) from
+   the mirror's latitude and longitude and the date, about 30 lines in a `sun.py`, in the owner's time zone.
+   Accurate to about a minute, which is enough here.
+2. Near the poles there may be no sunrise or sunset: show *midnattssol* / *polarnatt* (translated) instead
+   of times.
+3. `config_schema.json`: `show_sun` (boolean, default false); the line in the current-weather part of the
+   template, in `--color-standard-gray`, with the time format from the global setting (24h/12h).
+4. Tests: Stockholm on 21 June and 21 December against a known table (within 2 min), and Kiruna on
+   21 June (no sunset).
+
+**Open question:** Open-Meteo has `sunrise,sunset` in `daily` at no cost; using it for that provider and the
+calculation for the rest would be two code paths for one line, so the calculation alone is suggested.
+
+---
+
 ## Not for upstream
 
 - App updates from this fork's GitHub releases (`mirrordash_core/features/updates/source.py`) and the
