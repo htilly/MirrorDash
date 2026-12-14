@@ -811,8 +811,8 @@ function moveArrayItem(btn, direction) {
     container.dispatchEvent(new Event('input', { bubbles: true }));  // the preview follows the new order
 }
 
-// A folded list item's line (forms.py _row_summary does the same on the server): the text of its first choice
-// box (a select), else its first filled text field, " · off" after it while its "enabled" switch is off; the
+// A folded list item's line (forms.py _row_summary does the same on the server): its filled "name" or "title"
+// field, else the text of its first choice box (a select), else its first filled text field, " · off" after it while its "enabled" switch is off; the
 // next filled text field beside it; "# 2: Calendar" while there is nothing to say. Only the row's own fields
 // count, not those of a list or object inside it.
 function arrayItemSummary(card) {
@@ -827,7 +827,8 @@ function arrayItemSummary(card) {
     const filled = fields.filter((input) => input.matches('input[type="text"]') && !input.closest('.swatch-row')
         && !input.matches('[data-icon-input]') && input.value.trim());
     const choice = fields.find((el) => el.tagName === 'SELECT' && el.selectedOptions[0]?.text.trim());
-    const label = choice ? choice.selectedOptions[0].text.trim() : filled[0]?.value.trim();
+    const own_name = filled.find((input) => input === own.name || input === own.title);
+    const label = own_name ? own_name.value.trim() : choice ? choice.selectedOptions[0].text.trim() : filled[0]?.value.trim();
     const index = [...card.parentElement.querySelectorAll('.array-item-card')].indexOf(card);
     const off = own.enabled?.type === 'checkbox' && !own.enabled.checked;
     title.textContent = label ? label + (off ? ' \u00b7 off' : '') : `# ${index + 1}: ${title.dataset.itemTitle || 'Item'}`;

@@ -406,6 +406,9 @@ def test_a_list_row_header_is_its_first_choice_or_text_and_says_when_it_is_off()
     assert header(row({"theme": "easter", "label": "Mine"})) == "Easter egg"  # the choice first
     assert header(row({"enabled": False})) == "# 1: Theme"  # nothing to say
     assert header(row({"theme": "x"}, {"theme": {"type": "string", "enum": ["x"]}})) == "X"  # no enum_titles
+    named = {**props, "name": {"type": "string"}}
+    assert header(row({"theme": "easter", "label": "Mine", "name": " ICA "}, named)) == "ICA"  # its name before all
+    assert header(row({"theme": "easter", "name": ""}, named)) == "Easter egg"
 
 
 def test_the_position_offers_no_reset():

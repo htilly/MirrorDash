@@ -396,11 +396,13 @@ _UNNAMING_FORMATS = ("password", "color", "icon", "textarea", "files", "time", "
 
 
 def _row_summary(properties: dict, item: dict) -> str:
-    """A list row's header: the display text of its first enum field (its enum_titles title), else its first
-    non-empty string field, with " \u00b7 off" when its boolean "enabled" is false; "" when it has neither
-    (the header is then "# N: <items.title>"). admin.js arrayItemSummary keeps it live."""
-    text = ""
-    for key, prop in properties.items():
+    """A list row's header: its filled "name" or "title" field, else the display text of its first enum field
+    (its enum_titles title), else its first non-empty string field, with " \u00b7 off" when its boolean "enabled"
+    is false; "" when it has neither (the header is then "# N: <items.title>"). admin.js arrayItemSummary keeps it live."""
+    # The row's own name before a choice that many rows share (every place "Google")
+    text = next((value.strip() for key in ("name", "title") if key in properties
+                 and isinstance(value := item.get(key), str) and value.strip()), "")
+    for key, prop in properties.items() if not text else ():
         if isinstance(prop, dict) and prop.get("enum") and item.get(key) in prop["enum"]:
             text = str(_macros().option_title(prop, prop["enum"].index(item[key]))).strip()
             break
