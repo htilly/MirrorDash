@@ -98,12 +98,14 @@ class CameraLink:
             await self.writer.drain()
 
     async def _connect(self) -> None:
-        from mirrordash_core.features.power.privacy import privacy_on
         while True:
             try:
                 reader, self.writer = await asyncio.open_unix_connection(self.socket_path, limit=65536)
                 logger.info("Connected to the camera")
-                await self._send(pause=privacy_on())
+                # Privacy mode, as power/privacy.py privacy_on reads it: power tells the camera of each change
+                # (set_privacy), so importing it here would make the two features import each other
+                privacy = load_config().get("privacy")
+                await self._send(pause=isinstance(privacy, dict) and privacy.get("on") is True)
                 while line := await reader.readline():
                     self.on_message(json.loads(line))
             except (OSError, ValueError) as e:
