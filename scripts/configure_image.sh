@@ -280,6 +280,35 @@ step_matter() {
   put 0644 /etc/systemd/system/mirrordash-matter.service
 }
 
+# The camera (ARCHITECTURE #71): motion and faces, in a service of its own user, on the system's Python with a venv of
+# its own (OpenCV, numpy: about 60 MB) and two ONNX models from OpenCV's model zoo (Apache-2.0), checked by sha256.
+# rpicam-apps-lite (libcamera) is Pi OS Lite's own; installed by name in case a base image leaves it out.
+step_camera() {
+  apt-get install -y --no-install-recommends rpicam-apps-lite
+  getent group mirrordash-camera >/dev/null || groupadd --system --gid 959 mirrordash-camera
+  # A fixed id: the faces file on /storage outlives the OS image, and the next image's user must own it
+  id mirrordash-camera >/dev/null 2>&1 || useradd --system --uid 959 --gid mirrordash-camera \
+    --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin mirrordash-camera
+  local dir=/opt/mirrordash-camera f zoo=https://github.com/opencv/opencv_zoo/raw/main/models
+  mkdir -p "$dir/models"
+  for f in mirrordash_camera.py requirements.txt; do
+    if [ -f "/opt/MirrorDash/camera/$f" ]; then cp "/opt/MirrorDash/camera/$f" "$dir/"; else curl -sSLf "$GITHUB_RAW/camera/$f" -o "$dir/$f"; fi
+  done
+  uv venv --python /usr/bin/python3 "$dir/venv"
+  uv pip install --python "$dir/venv" --only-binary :all: --no-cache -r "$dir/requirements.txt"
+  curl -sSLf --retry 3 -o "$dir/models/face_detection_yunet_2023mar.onnx" "$zoo/face_detection_yunet/face_detection_yunet_2023mar.onnx"
+  curl -sSLf --retry 3 -o "$dir/models/face_recognition_sface_2021dec.onnx" "$zoo/face_recognition_sface/face_recognition_sface_2021dec.onnx"
+  (cd "$dir/models" && sha256sum --check --strict) <<'SUMS'
+8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4  face_detection_yunet_2023mar.onnx
+0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79  face_recognition_sface_2021dec.onnx
+SUMS
+  # Stop the build here, not on a mirror: OpenCV loads and both models open
+  (cd / && CAMERA_MODELS="$dir/models" "$dir/venv/bin/python" -I -c 'import sys; sys.path.insert(0, "/opt/mirrordash-camera")
+import mirrordash_camera as m; m.Faces(m.MODEL_DIR)')
+  command -v rpicam-vid >/dev/null
+  put 0644 /etc/systemd/system/mirrordash-camera.service
+}
+
 step_setting_hostname() {
   echo "mirrordash" > /etc/hostname
   sed -i 's/127\.0\.1\.1.*/127.0.1.1\tmirrordash/' /etc/hosts
@@ -999,8 +1028,8 @@ step_system_cleanup() {
   purge_installed man-db vim-tiny nano wireless-tools
   apt-get clean
   apt-get autoremove -y
-  # Pi OS Lite's remote access and camera apps: the mirror has neither a use for them nor a camera
-  purge_installed rpi-connect-lite 'rpicam-apps*' 'librpicam-app*' 'libcamera*'
+  # Pi OS Lite's remote access: no use on a mirror. Its camera apps stay: the camera service reads rpicam-vid (#71)
+  purge_installed rpi-connect-lite
   # Pi OS Lite's compiler (kept by dpkg-dev's recommends after step_screen's purge), whatever its version
   # (gcc-14 in trixie; not gcc-14-base, which libgcc-s1 needs), its bleeding-edge firmware tool and a
   # Matroska editor with Qt: ~200 MB nothing on a mirror uses. binutils stays: rpi-eeprom (a Pi 4/5's
@@ -1073,6 +1102,7 @@ run_step "16" "storage_hydration" "Creating First-Boot Storage Hydration Service
 run_step "16a" "dev_logging" "Setting up Developer Logging" step_dev_logging
 run_step "16b" "ab_updates" "Setting up A/B OS Updates (RAUC)" step_ab_updates
 run_step "16c" "module_host" "Setting up the Module Host and Its Sandbox" step_module_host
+run_step "16d" "camera" "Installing the Camera Service" step_camera
 run_step "17" "first_boot_lock" "Locking the Root (OverlayFS)" step_first_boot_lock
 run_step "18" "system_cleanup" "Performing System Cleanup" step_system_cleanup
 

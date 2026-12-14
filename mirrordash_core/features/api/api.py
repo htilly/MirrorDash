@@ -23,7 +23,7 @@ class Sensors(BaseModel):
     temperature_c: float | None = None
     humidity: int | None = Field(None, description="Relative humidity, %")
     lux: float | None = None
-    motion: bool | None = Field(None, description="Someone in front of the mirror (PIR or mmWave)")
+    motion: bool | None = Field(None, description="Someone in front of the mirror (PIR, mmWave or the camera)")
     fan_level: int | None = None
 
 
@@ -63,18 +63,22 @@ async def get_status() -> dict:
         get_uptime_seconds,
     )
     from mirrordash_core.features.hardware import display
-    from mirrordash_core.features.hardware.devices import PRESENCE_TYPES, find_device
+    from mirrordash_core.features.hardware.devices import (
+        find_device,
+        has_presence_sensor,
+    )
     from mirrordash_core.features.hardware.inputs import gpio_inputs
     from mirrordash_core.features.hardware.sensors import read_fan_state, read_sensor
     from mirrordash_core.features.modules.client import module_host
     from mirrordash_core.features.power.display_power import display_power_manager
 
-    system_cfg = load_config().get("system", {})
+    config = load_config()
+    system_cfg = config.get("system", {})
     sensors = {}
     for device_type in ("dht11", "light"):
         if find_device(system_cfg, device_type):
             sensors.update(await read_sensor(device_type) or {})  # cached for 30 s, no extra reads
-    if any(find_device(system_cfg, t) for t in PRESENCE_TYPES):
+    if has_presence_sensor(config):
         sensors["motion"] = gpio_inputs.motion_active
     fan = read_fan_state()
     if fan:

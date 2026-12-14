@@ -15,6 +15,8 @@ from mirrordash_core.features.api import routes as api
 from mirrordash_core.features.auth import routes as auth
 from mirrordash_core.features.backup import routes as backup
 from mirrordash_core.features.backup import setup_restore
+from mirrordash_core.features.camera import routes as camera
+from mirrordash_core.features.camera.link import camera_link
 from mirrordash_core.features.dashboard import routes as dashboard
 from mirrordash_core.features.github import routes as github
 from mirrordash_core.features.hardware import routes as hardware
@@ -63,7 +65,7 @@ async def lifespan(app: FastAPI):
     module_host.on_state = mqtt_bridge.module_state
     # Each on its own: one that fails mustn't leave the others unstarted (or unstopped)
     for step in (module_host.start_modules, display_power_manager.start, gpio_inputs.start, internet_monitor.start,
-                 address_announcer.start, mqtt_bridge.start, notification_watch.start, matter_watch.start):
+                 address_announcer.start, mqtt_bridge.start, notification_watch.start, matter_watch.start, camera_link.start):
         try:
             await step()
         except Exception as e:
@@ -71,7 +73,7 @@ async def lifespan(app: FastAPI):
     run_in_background(confirm_venv())  # an update is kept once this start has run for a minute
     run_in_background(catch_up())  # the nightly update, for a mirror that was off at night and asked for it
     yield
-    for step in (matter_watch.stop, notification_watch.stop, mqtt_bridge.stop, internet_monitor.stop, address_announcer.stop, gpio_inputs.stop, display_power_manager.stop, module_host.stop_modules):
+    for step in (camera_link.stop, matter_watch.stop, notification_watch.stop, mqtt_bridge.stop, internet_monitor.stop, address_announcer.stop, gpio_inputs.stop, display_power_manager.stop, module_host.stop_modules):
         try:
             await step()
         except Exception as e:
@@ -86,7 +88,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 # While the setup hotspot is up, everything but the setup page redirects to it
 app.middleware("http")(wifi.captive_portal_redirect)
 
-for feature in (admin, system_settings, auth, backup, setup_restore, dashboard, hardware, api,
+for feature in (admin, system_settings, auth, backup, setup_restore, dashboard, camera, hardware, api,
                 github, kiosk, logs, matter, mcp, mcp_files, modules, module_discover, module_files, mqtt, notifications, power, settings, updates, wifi):
     app.include_router(feature.router)
 app.mount("/api/v1", api_v1.api)
