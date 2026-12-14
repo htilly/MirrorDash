@@ -192,18 +192,20 @@ async def add_array_item_route(
 RESET_HELPER = "/usr/local/bin/mirrordash-factory-reset"  # an OS image file; its sudo rule allows only --yes
 
 
+async def reset_mirror() -> None:
+    """Delete the owner's things on /storage and restart (the job of a factory reset)."""
+    exit_code, _, error_output = await run_command("sudo", "-n", RESET_HELPER, "--yes", timeout=120)
+    if exit_code != 0:  # e.g. a development machine, which has no such helper
+        raise HTTPException(status_code=500, detail=f"Reset failed: {error_output.strip()}")
+
+
 @router.post("/panels/system/factory-reset", dependencies=[Depends(require_api_key)])
 async def factory_reset(confirm: str = Form("")):
     """Settings → Reset mirror. The helper deletes the owner's things on /storage and restarts."""
     if confirm.strip() != "RESET":
         return notify("Type RESET to reset the mirror.", "error")
 
-    async def work() -> None:
-        exit_code, _, error_output = await run_command("sudo", "-n", RESET_HELPER, "--yes", timeout=120)
-        if exit_code != 0:  # e.g. a development machine, which has no such helper
-            raise HTTPException(status_code=500, detail=f"Reset failed: {error_output.strip()}")
-
     logger.warning("Factory reset requested from the admin page")
-    return job_response(start_job(work), "Resetting the Mirror",
+    return job_response(start_job(reset_mirror), "Resetting the Mirror",
                         "Deleting everything and restarting. Then set the mirror up again from its own screen.",
                         "The mirror has started over. Set it up again from its own screen.")

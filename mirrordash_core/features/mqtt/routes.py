@@ -59,7 +59,12 @@ async def get_mqtt_card(request: Request):
 
 @router.post("/panels/system/mqtt/save", dependencies=[Depends(require_api_key)])
 async def save_mqtt(request: Request):
-    form = await read_form(request)
+    await save_broker(await read_form(request))
+    return _mqtt_card(request, "MQTT saved. The mirror connects to the broker.")
+
+
+async def save_broker(form: dict) -> None:
+    """The card's form (or MCP's, shaped like it) checked, saved, and the bridge restarted."""
     config = load_config()
     old = config.get("mqtt", {})
     host = str(form.get("host") or "").strip()
@@ -86,16 +91,20 @@ async def save_mqtt(request: Request):
         "modules": choices}
     save_config(config)
     await mqtt_bridge.restart()
-    return _mqtt_card(request, "MQTT saved. The mirror connects to the broker.")
 
 
-@router.post("/panels/system/mqtt/off", dependencies=[Depends(require_api_key)])
-async def mqtt_off(request: Request):
+async def turn_off() -> bool:
+    """MQTT off; whether the mirror could take itself out of Home Assistant."""
     removed = await mqtt_bridge.forget()  # Home Assistant removes the devices while the connection is still up
     config = load_config()
     config.setdefault("mqtt", {})["enabled"] = False
     save_config(config)
-    if removed:
+    return removed
+
+
+@router.post("/panels/system/mqtt/off", dependencies=[Depends(require_api_key)])
+async def mqtt_off(request: Request):
+    if await turn_off():
         return _mqtt_card(request, "MQTT is off, and the mirror is gone from Home Assistant.")
     return _mqtt_card(request, "MQTT is off. The mirror wasn't connected, so delete it in Home Assistant "
                                "(Settings → Devices) if it is still there.", "warning")

@@ -14,6 +14,14 @@ from dataclasses import dataclass
 from pydantic import ValidationError
 
 from mirrordash_core.config import get_core_version
+from mirrordash_core.features.mcp import (  # noqa: F401  (they register their tools in TOOLS)
+    care_tools,
+    device_tools,
+    integration_tools,
+    module_tools,
+    network_tools,
+    system_tools,
+)
 from mirrordash_core.features.mcp.tools import TOOLS
 
 logger = logging.getLogger("mirrordash.core.mcp")

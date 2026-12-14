@@ -9,6 +9,10 @@ There are two kinds of releases:
 
 ## [Unreleased]
 
+### App
+
+- **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
+
 ### OS image
 
 - **A Raspberry Pi 3 Model B gets on Wi-Fi with the new system**: a Raspberry Pi firmware update gave its Wi-Fi chip a version that can't join a home network, so the system update went back to the old system every night. The mirror keeps the Wi-Fi firmware it had (WPA2, not WPA3) until Raspberry Pi fixes it.

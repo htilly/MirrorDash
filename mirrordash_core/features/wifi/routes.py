@@ -132,23 +132,26 @@ async def get_wifi_card(request: Request):
 _switch_task: asyncio.Task | None = None
 
 
+def start_switch(ssid: str, password: str | None) -> None:
+    """Change network a second from now, so the answer still reaches whoever asked."""
+    global _switch_task
+    if _switch_task and not _switch_task.done():
+        raise HTTPException(status_code=409, detail="The mirror is already changing network")
+
+    async def answer_then_switch():
+        await asyncio.sleep(1)
+        await switch_wifi(ssid, password)
+    _switch_task = asyncio.create_task(answer_then_switch())
+
+
 @router.post("/admin/panels/wifi/connect", dependencies=[Depends(require_api_key)])
 async def post_wifi_connect(request: Request):
     """Answers first, then switches: the phone loses the mirror the moment it changes network."""
-    global _switch_task
     form = await request.form(max_files=0)
     ssid = str(form.get("ssid") or "").strip()
     if not ssid:
         raise HTTPException(status_code=400, detail="Choose a network")
-    if _switch_task and not _switch_task.done():
-        raise HTTPException(status_code=409, detail="The mirror is already changing network")
-
-    password = str(form.get("password") or "") or None
-
-    async def answer_then_switch():
-        await asyncio.sleep(1)  # lets this answer reach the phone first
-        await switch_wifi(ssid, password)
-    _switch_task = asyncio.create_task(answer_then_switch())
+    start_switch(ssid, str(form.get("password") or "") or None)
     return notify(f"The mirror is switching to {ssid}. Put your phone on {ssid} too, then open "
                   "mirrordash.local. If it can't join, it goes back to the network it was on.")
 

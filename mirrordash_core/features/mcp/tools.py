@@ -3,8 +3,8 @@
 docstring what the assistant reads, its one parameter a pydantic model that is both the input schema and
 the check at the trust boundary. They call the same functions as the admin page, the API and MQTT.
 
-Not here: the system settings (SSH and the pi password, resolution, the update switches), the factory reset
-and backups: the admin page's, where the owner sees what they do."""
+Here: the screen, the modules, logs, updates and restarts. The rest of what the admin page does is in the
+*_tools.py files beside this one, which register with tool() here (protocol.py imports them)."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -29,18 +29,19 @@ class Tool:
     arguments: type[BaseModel]
     run: Callable[[BaseModel], Awaitable[object]]
     read_only: bool
+    destructive: bool = False
 
     def description(self) -> dict:
         return {"name": self.name, "description": self.text, "inputSchema": self.arguments.model_json_schema(),
-                "annotations": {"readOnlyHint": self.read_only}}
+                "annotations": {"readOnlyHint": self.read_only, "destructiveHint": self.destructive}}
 
 
 TOOLS: dict[str, Tool] = {}
 
 
-def tool(arguments: type[BaseModel] = Arguments, read_only: bool = False):
+def tool(arguments: type[BaseModel] = Arguments, read_only: bool = False, destructive: bool = False):
     def register(run):
-        TOOLS[run.__name__] = Tool(run.__name__, " ".join(run.__doc__.split()), arguments, run, read_only)
+        TOOLS[run.__name__] = Tool(run.__name__, " ".join(run.__doc__.split()), arguments, run, read_only, destructive)
         return run
     return register
 

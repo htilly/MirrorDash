@@ -24,6 +24,7 @@ from mirrordash_core.features.kiosk.internet import internet_monitor
 from mirrordash_core.features.logs import routes as logs
 from mirrordash_core.features.matter import routes as matter
 from mirrordash_core.features.matter.watch import matter_watch
+from mirrordash_core.features.mcp import file_links as mcp_files
 from mirrordash_core.features.mcp import routes as mcp
 from mirrordash_core.features.modules import discover as module_discover
 from mirrordash_core.features.modules import files as module_files
@@ -86,7 +87,7 @@ app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
 app.middleware("http")(wifi.captive_portal_redirect)
 
 for feature in (admin, system_settings, auth, backup, setup_restore, dashboard, hardware, api,
-                github, kiosk, logs, matter, mcp, modules, module_discover, module_files, mqtt, notifications, power, settings, updates, wifi):
+                github, kiosk, logs, matter, mcp, mcp_files, modules, module_discover, module_files, mqtt, notifications, power, settings, updates, wifi):
     app.include_router(feature.router)
 app.mount("/api/v1", api_v1.api)
 app.mount("/api/modules", module_routes)

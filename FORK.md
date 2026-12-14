@@ -35,10 +35,25 @@ claude mcp add --transport http mirrordash http://mirrordash.local/mcp --header 
 | `get_screenshot` | A PNG of the screen as people see it (wlr-screencopy on labwc, in plain Python: `screenshot.py`) |
 | `restart_app`, `reboot_mirror` | Restart the app, or the whole mirror |
 | `get_logs` | The last lines of the app's, the modules' or the system's log |
+| `move_module_instance`, `set_module_permissions` | An instance up or down at its place; a module's scripts, automatic updates and test versions |
+| `discover_modules`, `get_module_notes` | The modules there are to install, and an installed one's release notes |
+| `get_setting_choices`, `preview_module` | What a list, search or fields setting can be (from the module); the card with unsaved settings |
+| `list_module_files`, `get_module_upload_link`, `delete_module_file` | A files setting's photos: listed, uploaded over a one-time link, deleted |
+| `get_system_settings`, `update_system_settings` | Rotation, resolution, volume, SSH and the `pi` password, the update switches, the screen's schedule, timeout, fade and TV control |
+| `set_usb`, `reload_screen`, `shutdown_mirror` | USB on or off, the screen's page reloaded, the mirror shut down |
+| `set_dev_logging`, `clear_dev_log`, `rebuild_app`, `factory_reset` | Developer logging; reinstalling MirrorDash; the reset, only with `confirm: "RESET"` |
+| `list_backups`, `create_backup`, `delete_backup`, `restore_backup` | Backups, as the Backup tab makes and restores them |
+| `get_backup_download_link`, `get_backup_upload_link` | One-time links (`/mcp/transfer/<token>`, ten minutes) for a backup's bytes |
+| `list_saved_logs`, `get_saved_log`, `delete_saved_logs`, `get_diagnostics` | The logs saved when something failed, and the diagnostics report |
+| `list_notifications`, `mark_notifications_read`, `get_health`, `resume_modules` | The bell; the Dashboard's health; modules paused for crashing back on |
+| `get_devices`, `add_device`, `remove_device`, `set_button_actions` | The sensors and inputs on the GPIO header, and what a button's presses do |
+| `get_integrations`, `set_mqtt`, `turn_mqtt_off`, `set_matter` | MQTT (Home Assistant) and Matter |
+| `set_github_token`, `set_api_token`, `set_mcp_token` | The tokens; a new MCP token ends the one in use |
+| `get_wifi`, `connect_wifi`, `change_admin_password` | The network the mirror is on and a change of it; the admin password, given the current one |
 
-Left to the admin page, where the owner sees what they do: the system settings (SSH and the `pi` password, resolution, the update switches), the factory reset and backups.
+Everything the admin page does is a tool. The ones that can't be undone or open the mirror (SSH, a reset, a restore, deleting, the tokens) are marked `destructiveHint`, so an assistant asks before it runs them. Only the admin page turns MCP on: a token can't be made without one.
 
-The token is its own, not the API's: it can change module settings and read the logs, so a system holding the API token doesn't get that. Like the API's it travels unencrypted on the home network. The protocol is written out in `protocol.py` (JSON-RPC over one POST per message, no stream, no session) instead of taking the `mcp` package into the core's venv on the Pi.
+The token is its own, not the API's: it can do everything the admin page can, so a system holding the API token doesn't get that. Like the API's it travels unencrypted on the home network. The protocol is written out in `protocol.py` (JSON-RPC over one POST per message, no stream, no session) instead of taking the `mcp` package into the core's venv on the Pi.
 
 ## GitHub token
 

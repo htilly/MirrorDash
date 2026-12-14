@@ -124,15 +124,19 @@ async def setup_auth(body: dict = Body(...)) -> dict:
 async def change_password(request: Request, body: dict = Body(...)) -> JSONResponse:
     """Change the password. The current one is asked again, so a logged-in page left open can't change
     it. Every other browser is logged out; this one gets a new session. The recovery code stays."""
-    if not isinstance(body.get("current_password"), str) or not await check_password(body["current_password"], _client(request)):
+    await set_password(body.get("current_password"), body.get("new_password"), _client(request))
+    return _logged_in({"status": "success"})
+
+
+async def set_password(current, new, client: str) -> None:
+    """A new admin password, given the current one; every browser is logged out."""
+    if not isinstance(current, str) or not await check_password(current, client):
         raise HTTPException(status_code=401, detail="The current password is wrong.")
-    new_password = _check_new_password(body.get("new_password"))
-    new_hash = await _hash_with_new_salt(new_password)
+    new_hash = await _hash_with_new_salt(_check_new_password(new))
     config = load_config()  # after the hashing: a setting saved meanwhile stays
     config["admin_auth"] = {**config["admin_auth"], **new_hash}
     save_config(config)
     end_all_sessions()
-    return _logged_in({"status": "success"})
 
 
 @router.post("/auth/recover")

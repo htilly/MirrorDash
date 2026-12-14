@@ -128,16 +128,25 @@ def _devices_card(request: Request, system_cfg: dict, message: str = "", kind: s
     )
 
 
-async def _save_devices(request: Request, config: dict, devices: list[dict], done_message: str):
-    """Validate, write the overlays and save; answer with the updated card."""
+async def save_devices(config: dict, devices: list[dict]) -> tuple[bool, str | None]:
+    """Validate, write the overlays and save: (restart needed, what is wrong or None)."""
     system_cfg = config.setdefault("system", {})
     previous = system_cfg.get("devices", [])
     system_cfg["devices"] = devices
     restart_needed, error = await sync_gpio_overlays(system_cfg)
     if error:
         system_cfg["devices"] = previous
+    else:
+        save_config(config)
+    return restart_needed, error
+
+
+async def _save_devices(request: Request, config: dict, devices: list[dict], done_message: str):
+    """save_devices, answered with the updated card."""
+    restart_needed, error = await save_devices(config, devices)
+    system_cfg = config["system"]
+    if error:
         return _devices_card(request, system_cfg, error, "error")
-    save_config(config)
     if restart_needed:
         done_message += " Restart the mirror to start using it."
     return _devices_card(request, system_cfg, done_message, restart_needed=restart_needed)
@@ -146,6 +155,22 @@ async def _save_devices(request: Request, config: dict, devices: list[dict], don
 @router.get("/panels/system/devices", dependencies=[Depends(require_api_key)])
 async def get_devices_card(request: Request):
     return _devices_card(request, load_config().get("system", {}))
+
+
+def new_device(device_type: str, pin: str, address: str, temperature: str) -> dict:
+    """A device of one of DEVICE_TYPES as the config keeps it, from what was typed."""
+    spec = DEVICE_TYPES[device_type]
+    device = {"type": device_type}
+    if spec.get("pin"):
+        device["pin"] = int(pin) if pin.isascii() and pin.isdigit() else -1  # -1: rejected by the validation ("²" is a digit too)
+    else:
+        device["address"] = address
+    if spec.get("temperature"):
+        device["temperature"] = int(temperature) if temperature.isascii() and temperature.isdigit() else -1
+    if device_type in BUTTON_TYPES:
+        device["actions"] = {press: "none" for press in PRESS_TYPES}
+        device["long_press"] = DEFAULT_LONG_PRESS
+    return device
 
 
 @router.post("/panels/system/devices/add", dependencies=[Depends(require_api_key)])
@@ -158,18 +183,7 @@ async def add_device(request: Request):
     if not spec:
         return _devices_card(request, config.get("system", {}), "Choose what to connect.", "error")
 
-    device = {"type": device_type}
-    if spec.get("pin"):
-        pin = form.get("pin", "")
-        device["pin"] = int(pin) if pin.isascii() and pin.isdigit() else -1  # -1: rejected by the validation ("²" is a digit too)
-    else:
-        device["address"] = form.get("address", "")
-    if spec.get("temperature"):
-        temperature = form.get("temperature", "")
-        device["temperature"] = int(temperature) if temperature.isascii() and temperature.isdigit() else -1
-    if device_type in BUTTON_TYPES:
-        device["actions"] = {press: "none" for press in PRESS_TYPES}
-        device["long_press"] = DEFAULT_LONG_PRESS
+    device = new_device(device_type, form.get("pin", ""), form.get("address", ""), form.get("temperature", ""))
     return await _save_devices(request, config, [*devices, device], f"{spec['label']} added.")
 
 
@@ -187,23 +201,29 @@ async def remove_device(request: Request):
 async def save_button_actions(request: Request):
     form = await request.form(max_files=0)
     actions = {press: form.get(f"action_{press}", "none") for press in PRESS_TYPES}
+    if error := set_button_actions(form.get("type", "button"), actions, form.get("long_press", DEFAULT_LONG_PRESS)):
+        return notify(error, "error")
+    return notify("Saved.")
+
+
+def set_button_actions(button_type: str, actions: dict, long_press) -> str | None:
+    """Save what a push button's presses do; what is wrong, or None."""
     if any(action not in BUTTON_ACTIONS for action in actions.values()):
-        return notify("Unknown button action.", "error")
+        return "Unknown button action."
     try:
-        long_press = float(form.get("long_press", DEFAULT_LONG_PRESS))
+        long_press = float(long_press)
     except ValueError:
         long_press = -1.0
     if long_press not in LONG_PRESS_CHOICES:
-        return notify("Choose how long a long press is.", "error")
-    button_type = form.get("type", "button")
+        return "Choose how long a long press is."
     config = load_config()
     button = find_device(config.get("system", {}), button_type) if button_type in BUTTON_TYPES else None
     if not button:
-        return notify("That push button isn't connected.", "error")
+        return "That push button isn't connected."
     button["actions"] = actions  # takes effect on the next press, no restart needed
     button["long_press"] = long_press
     save_config(config)
-    return notify("Saved.")
+    return None
 
 
 @router.get("/panels/system/gpio-status", dependencies=[Depends(require_api_key)])

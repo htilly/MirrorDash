@@ -2,7 +2,7 @@
 """MCP: an AI assistant (Claude and others) runs the mirror, at POST /mcp with a token of its own.
 
 Off until a token is made on the MCP card (Settings). The token is not the API's: this one can change
-module settings and read the logs (tools.py), the API's only runs the screen, so a system that holds one
+everything the admin page can, SSH and the factory reset too (tools.py, *_tools.py), the API's only runs the screen, so a system that holds one
 doesn't get the other."""
 
 import datetime
@@ -66,17 +66,25 @@ async def get_mcp_card(request: Request):
 
 @router.post("/admin/panels/system/mcp/create", dependencies=[Depends(require_api_key)])
 async def create_mcp_token(request: Request):
+    return _mcp_card(request, new_token=issue_mcp_token(), message="MCP is on.")
+
+
+def issue_mcp_token() -> str:
     """A new token replaces the old one. Only its hash is kept, so it is shown this once."""
     token = secrets.token_urlsafe(32)
     config = load_config()
     config["mcp"] = {"hash": token_hash(token), "created": datetime.date.today().isoformat()}
     save_config(config)
-    return _mcp_card(request, new_token=token, message="MCP is on.")
+    return token
+
+
+def forget_mcp_token() -> None:
+    config = load_config()
+    config.pop("mcp", None)
+    save_config(config)
 
 
 @router.post("/admin/panels/system/mcp/remove", dependencies=[Depends(require_api_key)])
 async def remove_mcp_token(request: Request):
-    config = load_config()
-    config.pop("mcp", None)
-    save_config(config)
+    forget_mcp_token()
     return _mcp_card(request, message="MCP is off.")

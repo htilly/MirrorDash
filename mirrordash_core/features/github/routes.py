@@ -47,6 +47,22 @@ async def _card(request: Request, message: str = "", kind: str = "success"):
     )
 
 
+async def save_token(token: str) -> tuple[dict | None, str]:
+    """Save the token once GitHub takes it: check()'s answer."""
+    limit, problem = await check(token)
+    if limit is not None:
+        config = load_config()
+        config["github"] = {"token": token, "saved": datetime.date.today().isoformat()}
+        save_config(config)
+    return limit, problem
+
+
+def forget_token() -> None:
+    config = load_config()
+    config.pop("github", None)
+    save_config(config)
+
+
 @router.get("/panels/system/github", dependencies=[Depends(require_api_key)])
 async def get_github_card(request: Request):
     return await _card(request)
@@ -58,18 +74,13 @@ async def save_github_token(request: Request, token: str = Form(...)):
     token = token.strip()
     if not token or len(token) > 255 or any(c.isspace() for c in token):
         return await _card(request, "That isn't a GitHub token.", "error")
-    limit, problem = await check(token)
+    limit, problem = await save_token(token)
     if limit is None:
         return await _card(request, problem, "error")
-    config = load_config()
-    config["github"] = {"token": token, "saved": datetime.date.today().isoformat()}
-    save_config(config)
     return await _card(request, f"Saved: {limit['limit']} requests an hour to GitHub.")
 
 
 @router.post("/panels/system/github/remove", dependencies=[Depends(require_api_key)])
 async def remove_github_token(request: Request):
-    config = load_config()
-    config.pop("github", None)
-    save_config(config)
+    forget_token()
     return await _card(request, "The GitHub token is removed.")
