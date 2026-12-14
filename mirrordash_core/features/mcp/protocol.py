@@ -6,8 +6,10 @@ ponytail: written out instead of the `mcp` package, which brings a second HTTP s
 pydantic-settings, jsonschema) into the core's venv on the Pi for four methods. When the mirror should
 push something to the assistant (notifications, progress), take the package instead."""
 
+import base64
 import json
 import logging
+from dataclasses import dataclass
 
 from pydantic import ValidationError
 
@@ -31,6 +33,13 @@ class RpcError(Exception):
         self.code = code
 
 
+@dataclass(frozen=True)
+class Image:
+    """A tool's answer that is a picture (get_screenshot), sent as MCP image content."""
+    data: bytes
+    mime_type: str = "image/png"
+
+
 def _error(request_id, code: int, message: str) -> dict:
     return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
@@ -51,6 +60,8 @@ async def call_tool(params: dict) -> dict:
         logger.info(f"MCP: {tool.name} failed: {e!r}")
         return {"content": [{"type": "text", "text": str(getattr(e, "detail", None) or e) or type(e).__name__}], "isError": True}
     logger.info(f"MCP: {tool.name}")
+    if isinstance(result, Image):
+        return {"content": [{"type": "image", "data": base64.b64encode(result.data).decode(), "mimeType": result.mime_type}]}
     return {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False, default=str)}]}
 
 

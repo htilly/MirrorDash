@@ -234,3 +234,32 @@ def test_admin_turns_mcp_on_and_off():
             assert "mcp" not in saved
     finally:
         app.dependency_overrides.clear()
+
+
+def test_the_screenshot_is_an_image(client):
+    with patch("mirrordash_core.features.mcp.screenshot.screenshot", return_value=b"\x89PNG-bytes") as taken:
+        result = rpc(client, "tools/call", {"name": "get_screenshot", "arguments": {}}).json()["result"]
+    taken.assert_called_once_with(2)
+    assert result["content"] == [{"type": "image", "data": "iVBORy1ieXRlcw==", "mimeType": "image/png"}]
+
+
+def test_updates_are_checked_and_the_app_updated(client):
+    app = {"current_version": "0.21.5.post2", "latest_version": "0.21.5.post3", "update_available": True, "needs_python": None}
+    with patch("mirrordash_core.features.updates.service.check_core_update", AsyncMock(return_value=app)), \
+         patch("mirrordash_core.features.updates.service.check_os_update", AsyncMock(return_value={"supported": False})):
+        answer, failed = call(client, "check_updates")
+        assert not failed and answer["app"]["update_available"] and answer["os"] == {"supported": False}
+        with patch("mirrordash_core.features.updates.service.update_core", AsyncMock(return_value={"status": "success"})) as update:
+            answer, failed = call(client, "update_app")
+        assert not failed and answer == {"status": "success"}
+        update.assert_awaited_once_with(())
+
+
+def test_no_update_is_said(client):
+    app = {"current_version": "1", "latest_version": "1", "update_available": False, "needs_python": None}
+    with patch("mirrordash_core.features.updates.service.check_core_update", AsyncMock(return_value=app)), \
+         patch("mirrordash_core.features.updates.service.check_os_update", AsyncMock(return_value={"supported": True, "update_available": False, "installed_build": "x"})):
+        answer, failed = call(client, "update_app")
+        assert failed and "already the newest" in answer
+        answer, failed = call(client, "update_os")
+        assert failed and "no newer OS" in answer

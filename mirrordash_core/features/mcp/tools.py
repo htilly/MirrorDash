@@ -3,8 +3,8 @@
 docstring what the assistant reads, its one parameter a pydantic model that is both the input schema and
 the check at the trust boundary. They call the same functions as the admin page, the API and MQTT.
 
-Not here: the system settings (SSH and the pi password, resolution, the update switches), the factory reset,
-backups and the OS update: the admin page's, where the owner sees what they do."""
+Not here: the system settings (SSH and the pi password, resolution, the update switches), the factory reset
+and backups: the admin page's, where the owner sees what they do."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -420,6 +420,93 @@ async def update_global_settings(arguments: GlobalSettings) -> dict:
     await manager.broadcast(screen_message(config))
     await module_host.reload_modules()
     return {"changed": sorted(arguments.settings)}
+
+
+# Updates of MirrorDash itself and of the OS (the modules': check_module_updates, update_modules)
+
+@tool(read_only=True)
+async def check_updates(_: Arguments) -> dict:
+    """Ask GitHub now whether there is a newer MirrorDash (this fork's releases) or a newer OS for the mirror.
+    app: current_version, latest_version, update_available, needs_python (a newer Python the update brings),
+    blocked (modules that don't work with that Python). os: installed_build, newest_build, update_available,
+    failed_build (an OS update that failed and is skipped), or supported false (no A/B OS updates)."""
+    from mirrordash_core.features.updates.service import (
+        check_core_update,
+        check_os_update,
+        incompatible,
+    )
+    answer = {}
+    try:
+        app = await check_core_update()
+        blocked = incompatible.get("modules") if incompatible.get("version") == app.get("latest_version") else None
+        answer["app"] = {**app, "blocked": blocked or None}
+    except Exception as e:
+        answer["app"] = {"error": str(getattr(e, "detail", None) or e)}
+    try:
+        os_update = await check_os_update()
+        if os_update.get("supported"):
+            bundle = os_update.get("bundle") or {}
+            os_update = {"supported": True, "installed_build": os_update["installed_build"],
+                         "newest_build": bundle.get("build"), "newest_tag": bundle.get("tag"),
+                         "update_available": os_update["update_available"], "failed_build": os_update.get("failed_build")}
+        answer["os"] = os_update
+    except Exception as e:
+        answer["os"] = {"error": str(getattr(e, "detail", None) or e)}
+    return answer
+
+
+class AppUpdate(Arguments):
+    turn_off: list[str] = Field([], description="Only when check_updates says the update is blocked: the "
+                                                "modules (as blocked lists them) to turn off so it can go ahead")
+
+
+@tool(AppUpdate)
+async def update_app(arguments: AppUpdate) -> dict:
+    """Install the newest MirrorDash from check_updates, then the app restarts into it (a minute or a few:
+    reconnect and call get_status). The old version stays, and comes back by itself if the new one doesn't start."""
+    from mirrordash_core.features.updates.service import check_core_update, update_core
+    if not (await check_core_update())["update_available"]:
+        raise ValueError("MirrorDash is already the newest version.")
+    return await _as_a_job(lambda: update_core(tuple(arguments.turn_off)))
+
+
+@tool()
+async def update_os(_: Arguments) -> dict:
+    """Start installing the newest OS from check_updates: downloads, installs, and restarts the mirror,
+    10-30 minutes; it doesn't wait. If the new OS doesn't work, the mirror goes back to the old one by itself.
+    Ask the owner first: the mirror is away while it runs."""
+    from mirrordash_core import admin
+    from mirrordash_core.features.updates.service import check_os_update
+    from mirrordash_core.features.updates.service import update_os as install
+    data = await check_os_update()
+    if not data.get("supported"):
+        raise ValueError("This mirror's OS isn't updated this way.")
+    if not data.get("update_available"):
+        raise ValueError("There is no newer OS to install.")
+    bundle = data["bundle"]
+    if admin.start_job(lambda: install(bundle)) is None:
+        raise ValueError("Another install or update is running. Try again in a few minutes.")
+    return {"started": True, "build": bundle["build"], "tag": bundle["tag"],
+            "note": "The mirror restarts when it's installed; call get_status in about 30 minutes."}
+
+
+# The screen as people see it
+
+class Screenshot(Arguments):
+    full_size: bool = Field(False, description="Every pixel; by default every second one (a quarter of the size), "
+                                               "enough to see the layout")
+
+
+@tool(Screenshot, read_only=True)
+async def get_screenshot(arguments: Screenshot):
+    """A picture (PNG) of what the mirror's screen shows right now, the way people see it: to check the layout
+    after a change. Privacy mode and a screen that is off show as they are."""
+    from mirrordash_core.features.mcp.protocol import Image
+    from mirrordash_core.features.mcp.screenshot import ScreenshotError, screenshot
+    try:
+        return Image(await asyncio.to_thread(screenshot, 1 if arguments.full_size else 2))
+    except ScreenshotError as e:
+        raise ValueError(str(e)) from e
 
 
 # Restarting

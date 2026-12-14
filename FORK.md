@@ -31,10 +31,12 @@ claude mcp add --transport http mirrordash http://mirrordash.local/mcp --header 
 | `list_installed_modules`, `check_module_updates` | The modules installed, and the ones with a newer release |
 | `install_module`, `update_modules`, `uninstall_module` | As the admin page does them, one at a time; the app restarts after each |
 | `get_global_settings`, `update_global_settings` | The settings every module inherits: language, time zone, place, units, the cards' size ... |
+| `check_updates`, `update_app`, `update_os` | Whether there is a newer MirrorDash (this fork) or OS; install it. `update_os` only starts the 10-30 minutes |
+| `get_screenshot` | A PNG of the screen as people see it (wlr-screencopy on labwc, in plain Python: `screenshot.py`) |
 | `restart_app`, `reboot_mirror` | Restart the app, or the whole mirror |
 | `get_logs` | The last lines of the app's, the modules' or the system's log |
 
-Left to the admin page, where the owner sees what they do: the system settings (SSH and the `pi` password, resolution, the update switches), the factory reset, backups and the OS update.
+Left to the admin page, where the owner sees what they do: the system settings (SSH and the `pi` password, resolution, the update switches), the factory reset and backups.
 
 The token is its own, not the API's: it can change module settings and read the logs, so a system holding the API token doesn't get that. Like the API's it travels unencrypted on the home network. The protocol is written out in `protocol.py` (JSON-RPC over one POST per message, no stream, no session) instead of taking the `mcp` package into the core's venv on the Pi.
 
