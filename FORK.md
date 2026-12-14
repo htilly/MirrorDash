@@ -38,6 +38,18 @@ Left to the admin page, where the owner sees what they do: the system settings (
 
 The token is its own, not the API's: it can change module settings and read the logs, so a system holding the API token doesn't get that. Like the API's it travels unencrypted on the home network. The protocol is written out in `protocol.py` (JSON-RPC over one POST per message, no stream, no session) instead of taking the `mcp` package into the core's venv on the Pi.
 
+## GitHub token
+
+Unauthenticated, GitHub's API allows 60 requests an hour per public IP address, shared by everything on
+the home network; installing a module from GitHub, the update checks (modules, the app from this fork's
+releases, the OS) and the community module list all draw on it. *Settings > GitHub* takes a token of the
+owner's: 5000 an hour. A fine-grained token with public repositories, read-only, and no permissions is enough.
+
+- It is checked with GitHub (`/rate_limit`) before it is saved, and the card shows what is left this hour.
+- It is sent only to `https://api.github.com/` (`features/github/token.py`: `fetch_json_cached`, the module
+  install's release lookup and the module search); never to a download or any other host.
+- It is a secret in the config: a backup without a password leaves it out (`secret_settings.py`).
+
 ## Releasing the fork
 
 Don't use `scripts/release.py`: it publishes to PyPI. A fork release is a GitHub release whose tag is the version in `pyproject.toml`; `fork-release.yml` runs the tests and attaches the wheel, and mirrors running the fork are then offered it under *Settings → Check for Updates* (and install it at night, if set to).

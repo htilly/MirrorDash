@@ -15,6 +15,7 @@ from fastapi import HTTPException
 
 from mirrordash_core import notifications
 from mirrordash_core.config import get_module_dir, load_config, save_config, version_key
+from mirrordash_core.features.github.token import github_headers
 from mirrordash_core.features.modules import guard, trial
 from mirrordash_core.features.modules.client import module_host
 from mirrordash_core.features.modules.module_files import (
@@ -187,9 +188,9 @@ async def _pinned_to_latest_release(package_name: str) -> str:
     owner, repo = owner_repo
 
     def latest_release_tag():
+        url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
         request = urllib.request.Request(
-            f"https://api.github.com/repos/{owner}/{repo}/releases/latest",
-            headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json"},
+            url, headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json", **github_headers(url)},
         )
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.loads(response.read().decode("utf-8")).get("tag_name")

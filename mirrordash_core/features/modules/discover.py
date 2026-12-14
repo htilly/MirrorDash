@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends
 
 from mirrordash_core.admin import require_api_key
+from mirrordash_core.features.github.token import github_headers
 from mirrordash_core.features.modules.service import (
     OFFICIAL_OWNER,
     github_repo,
@@ -110,9 +111,9 @@ def _search_github_repositories() -> dict:
     """GitHub's search for repositories named mirrordash-* that have the mirrordash-module topic. One request: unauthenticated, GitHub allows 60
     an hour per IP address, shared by everything on the home network, so the latest release is looked up
     only when a module is installed (install_module), not here for every repository."""
+    url = "https://api.github.com/search/repositories?q=topic:mirrordash-module+mirrordash-+in:name&per_page=100"
     request = urllib.request.Request(
-        "https://api.github.com/search/repositories?q=topic:mirrordash-module+mirrordash-+in:name&per_page=100",
-        headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json"},
+        url, headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json", **github_headers(url)},
     )
     with urllib.request.urlopen(request, timeout=10) as response:
         return json.loads(response.read().decode("utf-8"))

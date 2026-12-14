@@ -42,7 +42,10 @@ async def fetch_json_cached(url: str, headers: dict | None = None, max_age: floa
         return hit[1]
 
     def _get():
-        req = urllib.request.Request(url, headers={"User-Agent": "MirrorDash/1.0", **(headers or {})})
+        from mirrordash_core.features.github.token import (
+            github_headers,  # fork: the owner's token, if any
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": "MirrorDash/1.0", **(headers or {}), **github_headers(url)})
         with urllib.request.urlopen(req, timeout=3) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
