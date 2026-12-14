@@ -126,6 +126,93 @@ def test_a_module_is_controlled_only_through_what_it_exposes_for_it(client):
     control.assert_awaited_once_with("weather-1", "message", "Hej")
 
 
+def test_an_instance_is_added_checked_and_removed(client):
+    from mirrordash_core.features.modules.client import module_host
+    with patch("mirrordash_core.features.mcp.tools.save_config") as save, \
+         patch("mirrordash_core.features.modules.schema.validate_config"), \
+         patch("mirrordash_core.features.modules.module_files.find_entry_point", side_effect=lambda name: name == "mirrordash_weather"), \
+         patch.object(module_host, "reload_modules", new_callable=AsyncMock) as reload:
+        assert call(client, "add_module_instance", {"module": "mirrordash_bingo"})[1]  # not installed
+        assert call(client, "add_module_instance", {"module": "mirrordash_weather", "settings": {"city": "Kristianstad"}})[1]
+        assert call(client, "add_module_instance", {"module": "mirrordash_weather", "settings": {"enabled": False}})[1]
+        save.assert_not_called()
+        added, failed = call(client, "add_module_instance", {"module": "mirrordash_weather", "settings": {"city": "Ystad"}})
+        # weather-1 is already an instance of the module: the new one is its second
+        assert not failed and added == {"instance": "mirrordash_weather-2", "module": "mirrordash_weather"}
+        assert save.call_args.args[0]["modules"]["mirrordash_weather-2"] == {"module": "mirrordash_weather", "enabled": True, "city": "Ystad"}
+        assert save.call_args.args[0]["modules"]["weather-1"]["city"] == "Lund"  # the one there was is left as it was
+        assert call(client, "remove_module_instance", {"instance": "clock-9"})[1]
+        assert call(client, "remove_module_instance", {"instance": "weather-1"}) == ({"removed": "weather-1"}, False)
+        assert "weather-1" not in save.call_args.args[0]["modules"]
+    assert reload.await_count == 2
+
+
+def test_package_changes_run_as_the_admin_pages_one_job(client):
+    from mirrordash_core import admin
+    with patch("mirrordash_core.features.modules.service.install_module", new_callable=AsyncMock,
+               return_value={"status": "success", "message": "Installed. Restarting..."}) as install, \
+         patch("mirrordash_core.features.modules.service.guard.note"):
+        assert call(client, "install_module", {"package": "mirrordash-bingo"}) == (
+            {"status": "success", "message": "Installed. Restarting..."}, False)
+    install.assert_awaited_once_with("mirrordash-bingo")
+    with patch("mirrordash_core.features.modules.service.uninstall_module", new_callable=AsyncMock,
+               side_effect=ValueError("Uninstall failed: no such package")):
+        assert call(client, "uninstall_module", {"package": "mirrordash-bingo"}) == ("Uninstall failed: no such package", True)
+    with patch.dict(admin._job, state="running"):  # one the admin page started
+        text, failed = call(client, "install_module", {"package": "mirrordash-bingo"})
+    assert failed and "Another install" in text
+    admin._job.update(state="idle")
+
+
+def test_updates_take_only_what_can_be_taken(client):
+    updates = [{"package_name": "mirrordash-a", "current_version": "1.0", "latest_version": "1.1", "target": "a@v1.1", "needs": None},
+               {"package_name": "mirrordash-b", "current_version": "1.0", "latest_version": "2.0", "target": "b@v2.0",
+                "needs": "needs MirrorDash 0.30"}]
+    with patch("mirrordash_core.features.modules.service.module_updates", new_callable=AsyncMock, return_value=(updates, None)), \
+         patch("mirrordash_core.features.modules.service.update_modules", new_callable=AsyncMock,
+               return_value={"status": "success", "updated": ["a@v1.1"]}) as update, \
+         patch("mirrordash_core.features.modules.service.guard.note"):
+        listed, _ = call(client, "check_module_updates")
+        assert [found["latest"] for found in listed] == ["1.1", "2.0"] and listed[1]["needs"]
+        assert call(client, "update_modules")[0]["updated"] == ["a@v1.1"]
+    update.assert_awaited_once_with("a@v1.1")  # not the one that needs a newer MirrorDash
+    admin_idle()
+
+
+def admin_idle():
+    from mirrordash_core import admin
+    admin._job.update(state="idle")
+
+
+def test_global_settings_are_checked_and_taken_at_once(client):
+    from mirrordash_core.features.modules.client import module_host
+    schema = {"properties": {"language": {"type": "string", "enum": ["en", "sv"]}, "timezone": {"type": "string"}}}
+    with patch("mirrordash_core.features.settings.globals_schema.get_globals_schema", new_callable=AsyncMock, return_value=schema), \
+         patch("mirrordash_core.features.mcp.tools.save_config") as save, \
+         patch("mirrordash_core.host.apply_system_timezone", new_callable=AsyncMock) as timezone, \
+         patch("mirrordash_core.screen.manager.broadcast", new_callable=AsyncMock), \
+         patch.object(module_host, "reload_modules", new_callable=AsyncMock):
+        assert call(client, "get_global_settings")[0]["schema"] == schema["properties"]
+        assert call(client, "update_global_settings", {"settings": {"city": "Lund"}})[1]  # not a global setting
+        assert call(client, "update_global_settings", {"settings": {"language": "xx"}})[1]  # not one of its choices
+        save.assert_not_called()
+        assert not call(client, "update_global_settings", {"settings": {"language": "sv", "timezone": "Europe/Stockholm"}})[1]
+    assert save.call_args.args[0]["globals"] == {"language": "sv", "timezone": "Europe/Stockholm"}
+    timezone.assert_awaited_once_with("Europe/Stockholm")
+
+
+def test_restarts(client):
+    with patch("mirrordash_core.host.run_restart", new_callable=AsyncMock) as restart:
+        assert call(client, "restart_app") == ({"restarting": "app"}, False)
+    restart.assert_awaited_once()
+    with patch("mirrordash_core.host.sudo_allowed", new_callable=AsyncMock, return_value=False):
+        assert call(client, "reboot_mirror")[1]
+    with patch("mirrordash_core.host.sudo_allowed", new_callable=AsyncMock, return_value=True), \
+         patch("mirrordash_core.host.reboot_system", new_callable=AsyncMock) as reboot:
+        assert call(client, "reboot_mirror") == ({"restarting": "mirror"}, False)
+    reboot.assert_awaited_once()
+
+
 def test_admin_turns_mcp_on_and_off():
     saved = {}
 

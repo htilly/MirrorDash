@@ -25,11 +25,16 @@ claude mcp add --transport http mirrordash http://mirrordash.local/mcp --header 
 | `set_screen`, `set_brightness`, `set_privacy` | The screen on or off, its brightness, privacy mode |
 | `list_modules` | Every module instance: on or off, running, its settings (no secrets), what it exposes |
 | `get_module_settings_schema` | The settings a module takes |
+| `add_module_instance`, `remove_module_instance` | Put an installed module on the screen with its settings, or take an instance off |
 | `set_module_enabled`, `update_module_settings` | Turn an instance on or off; change its settings, checked as the admin page checks them |
 | `control_module` | Set what a module exposes for control (a text, a switch, a select ...) |
+| `list_installed_modules`, `check_module_updates` | The modules installed, and the ones with a newer release |
+| `install_module`, `update_modules`, `uninstall_module` | As the admin page does them, one at a time; the app restarts after each |
+| `get_global_settings`, `update_global_settings` | The settings every module inherits: language, time zone, place, units, the cards' size ... |
+| `restart_app`, `reboot_mirror` | Restart the app, or the whole mirror |
 | `get_logs` | The last lines of the app's, the modules' or the system's log |
 
-Not there yet: adding, removing, installing and updating modules, the global settings (language, location), restarts.
+Left to the admin page, where the owner sees what they do: the system settings (SSH and the `pi` password, resolution, the update switches), the factory reset, backups and the OS update.
 
 The token is its own, not the API's: it can change module settings and read the logs, so a system holding the API token doesn't get that. Like the API's it travels unencrypted on the home network. The protocol is written out in `protocol.py` (JSON-RPC over one POST per message, no stream, no session) instead of taking the `mcp` package into the core's venv on the Pi.
 
@@ -45,12 +50,14 @@ GitHub Actions must be turned on for the fork (the *Actions* tab asks once).
 
 ## Moving a mirror to the fork
 
-Once, over SSH (turn SSH on in the admin page; the app's venv is on `/storage`, which is kept):
+Once, over SSH as `pi` (turn SSH on in the admin page; the app's venv is on `/storage`, which is kept):
 
 ```bash
-sudo -u pi HOME=/home/pi /home/pi/.local/bin/uv pip install --python /storage/mirrordash/venv "mirrordash @ https://github.com/htilly/MirrorDash/releases/download/v0.21.5.post1/mirrordash-0.21.5.post1-py3-none-any.whl"
+uv pip install --python /storage/mirrordash/venv "mirrordash @ https://github.com/htilly/MirrorDash/releases/download/v0.21.5.post2/mirrordash-0.21.5.post2-py3-none-any.whl"
 sudo reboot
 ```
+
+A key put in `pi`'s `~/.ssh/authorized_keys` (`ssh-copy-id`) is gone at the next reboot: the root is read-only and only `/storage` is kept. A key that stays is root's, on the card's AUTOBOOT partition: [RELEASING.md](RELEASING.md#root-on-your-own-mirror).
 
 To go back to upstream: the same with plain `mirrordash`, as in [RELEASING.md](RELEASING.md#updating-mirrors).
 

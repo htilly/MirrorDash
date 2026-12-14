@@ -3,8 +3,10 @@
 docstring what the assistant reads, its one parameter a pydantic model that is both the input schema and
 the check at the trust boundary. They call the same functions as the admin page, the API and MQTT.
 
-Not here yet: adding, removing, installing and updating modules, the global settings, restarts."""
+Not here: the system settings (SSH and the pi password, resolution, the update switches), the factory reset,
+backups and the OS update: the admin page's, where the owner sees what they do."""
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Literal
@@ -159,6 +161,31 @@ class Settings(Arguments):
 async def update_module_settings(arguments: Settings) -> dict:
     """Change some of a module instance's settings and reload the modules. The whole config is checked
     as when the admin page saves it; nothing is saved when a value is wrong."""
+    config = load_config()
+    saved = _instance(config, arguments.instance)
+    schema = _schema_of(str(saved.get("module", arguments.instance)))
+    _apply(saved, arguments.settings, schema)
+    await _check_and_save(config, arguments.instance, schema)
+    return {"instance": arguments.instance, "changed": sorted(arguments.settings)}
+
+
+def _apply(saved: dict, settings: dict, schema: dict) -> None:
+    """settings into an instance's saved ones: only the module's and the standard ones; null takes one away."""
+    known = {*schema.get("properties", {}), *STANDARD_FIELDS}
+    if schema and (unknown := sorted(set(settings) - known)):
+        raise ValueError(f"Not settings of this module: {', '.join(unknown)}. get_module_settings_schema lists them.")
+    if fixed := {"module", "enabled"} & set(settings):
+        raise ValueError(f"{', '.join(sorted(fixed))} isn't a setting: set_module_enabled turns an instance on or off.")
+    for key, value in settings.items():
+        if value is None:
+            saved.pop(key, None)
+        else:
+            saved[key] = value
+
+
+async def _check_and_save(config: dict, instance: str, schema: dict) -> None:
+    """The whole config checked as when the admin page saves an instance, then saved and the modules reloaded;
+    nothing is saved when a value is wrong."""
     from mirrordash_core.features.modules import guard
     from mirrordash_core.features.modules.client import module_host
     from mirrordash_core.features.modules.schema import validate_config
@@ -167,28 +194,57 @@ async def update_module_settings(arguments: Settings) -> dict:
         missing_required_shared,
         with_shared,
     )
-    config = load_config()
-    saved = _instance(config, arguments.instance)
-    schema = _schema_of(str(saved.get("module", arguments.instance)))
-    known = {*schema.get("properties", {}), *STANDARD_FIELDS}
-    if schema and (unknown := sorted(set(arguments.settings) - known)):
-        raise ValueError(f"Not settings of this module: {', '.join(unknown)}. get_module_settings_schema lists them.")
-    if fixed := {"module", "enabled"} & set(arguments.settings):
-        raise ValueError(f"{', '.join(sorted(fixed))} isn't a setting: set_module_enabled turns an instance on or off.")
-    for key, value in arguments.settings.items():
-        if value is None:
-            saved.pop(key, None)
-        else:
-            saved[key] = value
     validate_config(config)  # ValueError with what is wrong
-    as_the_module_gets_them = with_shared(saved, config, schema)
+    as_the_module_gets_them = with_shared(config["modules"][instance], config, schema)
     if broken := {**missing_required_shared(as_the_module_gets_them, schema), **broken_rules(as_the_module_gets_them, schema)}:
         raise ValueError("; ".join(f"{name}: {why}" for name, why in broken.items()))
     save_config(config)
-    guard.note("changed", arguments.instance)  # as a save in the admin page: the crash guard pauses the module changed last
-    guard.release(arguments.instance)
+    guard.note("changed", instance)  # as a save in the admin page: the crash guard pauses the module changed last
+    guard.release(instance)
     await module_host.reload_modules()
-    return {"instance": arguments.instance, "changed": sorted(arguments.settings)}
+
+
+class NewInstance(Arguments):
+    module: str = Field(description="An installed module's name (list_installed_modules)")
+    settings: dict = Field(default_factory=dict, description="Its settings: {name: value}; the rest take the "
+                                                             "schema's defaults (get_module_settings_schema)")
+
+
+@tool(NewInstance)
+async def add_module_instance(arguments: NewInstance) -> dict:
+    """Put a module on the screen: a new instance of an installed module, with the settings given, turned on.
+    The first instance is named after the module, the next ones name-2, name-3 ... A module may need some
+    settings before it shows anything (get_module_settings_schema: required)."""
+    from mirrordash_core.features.modules.module_files import find_entry_point
+    from mirrordash_core.features.modules.routes import _new_instance_id
+    if not find_entry_point(arguments.module):
+        raise ValueError(f"No installed module {arguments.module!r}. list_installed_modules gives the ones there are; "
+                         "install_module installs one.")
+    config = load_config()
+    instance = _new_instance_id(arguments.module, config.setdefault("modules", {}))
+    saved = {"module": arguments.module, "enabled": True}
+    _apply(saved, arguments.settings, _schema_of(arguments.module))
+    config["modules"][instance] = saved
+    await _check_and_save(config, instance, _schema_of(arguments.module))
+    return {"instance": instance, "module": arguments.module}
+
+
+class Instance(Arguments):
+    instance: str
+
+
+@tool(Instance)
+async def remove_module_instance(arguments: Instance) -> dict:
+    """Take a module instance off the mirror, with its settings. The module stays installed (uninstall_module
+    removes it)."""
+    from mirrordash_core.features.modules.client import module_host
+    config = load_config()
+    _instance(config, arguments.instance)
+    del config["modules"][arguments.instance]
+    config.get("mqtt", {}).get("modules", {}).pop(arguments.instance, None)  # a new instance of that name starts unshared
+    save_config(config)
+    await module_host.reload_modules()
+    return {"removed": arguments.instance}
 
 
 class Control(Arguments):
@@ -230,3 +286,157 @@ async def get_logs(arguments: Logs) -> str:
     """The last lines of one of the mirror's logs."""
     from mirrordash_core.features.logs.routes import get_logs as read_logs
     return (await read_logs(arguments.kind, arguments.lines, arguments.module))["logs"]
+
+
+# Installing, updating and removing modules: one at a time, as the admin page's jobs (admin.start_job). Each ends
+# with the app restarting, so the assistant's next call may find the mirror away for a few seconds.
+
+async def _as_a_job(make: Callable[[], Awaitable[object]]) -> object:
+    """make() as the admin page's one package job, waited for: its error is the tool's."""
+    from mirrordash_core import admin
+    result = {}
+
+    async def work():
+        result["value"] = await make()
+    if admin.start_job(work) is None:
+        raise ValueError("Another install or update is running. Try again in a few minutes.")
+    await asyncio.shield(admin._job_task)
+    if (status := admin.job_status())["state"] == "failed":
+        raise ValueError(status["error"] or "It failed.")
+    return result["value"]
+
+
+@tool(read_only=True)
+async def list_installed_modules(_: Arguments) -> list[dict]:
+    """The modules installed on the mirror: name (for add_module_instance), package (for update_modules and
+    uninstall_module), version, the GitHub repository it came from, and its instances."""
+    from mirrordash_core.features.modules.service import list_modules as installed
+    return [{"name": name, "package": module["package_name"], "version": module["version"], "repo": module["repo"],
+             "title": module["schema"].get("title"), "instances": [instance["id"] for instance in module["instances"]]}
+            for name, module in (await installed())["modules"].items()]
+
+
+@tool(read_only=True)
+async def check_module_updates(_: Arguments) -> list[dict]:
+    """The installed modules that have a newer release (from GitHub or PyPI), and the version. One with
+    needs can't be updated before MirrorDash is."""
+    from mirrordash_core.features.modules.service import module_updates
+    return [{"package": update["package_name"], "installed": update.get("current_version"),
+             "latest": update["latest_version"], "target": update["target"], "needs": update.get("needs")}
+            for update in (await module_updates())[0]]
+
+
+class Package(Arguments):
+    package: str = Field(description="A module from PyPI (mirrordash-weather) or GitHub "
+                                     "(git+https://github.com/owner/mirrordash-name, its latest release is taken)")
+
+
+@tool(Package)
+async def install_module(arguments: Package) -> dict:
+    """Install a module, then the app restarts (a few seconds). Only modules from sources you trust: a
+    module runs code on the mirror, though in its own sandbox. add_module_instance then puts it on the screen."""
+    from mirrordash_core.features.modules.service import install_module as install
+    from mirrordash_core.features.modules.service import noted
+    return await _as_a_job(lambda: noted(install(arguments.package), arguments.package))
+
+
+class Packages(Arguments):
+    packages: list[str] | None = Field(None, description="Their targets from check_module_updates; nothing: "
+                                                         "every module with an update it can take")
+
+
+@tool(Packages)
+async def update_modules(arguments: Packages) -> dict:
+    """Update modules to their latest release in one go, then the app restarts. One that doesn't install or
+    load stays as it was."""
+    from mirrordash_core.features.modules.service import module_updates, noted
+    from mirrordash_core.features.modules.service import update_modules as update
+    targets = arguments.packages or [found["target"] for found in (await module_updates())[0] if not found.get("needs")]
+    if not targets:
+        return {"updated": [], "message": "Every module is up to date."}
+    return await _as_a_job(lambda: noted(update(*targets), *targets))
+
+
+class InstalledPackage(Arguments):
+    package: str = Field(description="Its package, as list_installed_modules gives it")
+
+
+@tool(InstalledPackage)
+async def uninstall_module(arguments: InstalledPackage) -> dict:
+    """Uninstall a module and delete every instance of it with their settings, then the app restarts."""
+    from mirrordash_core.features.modules.service import uninstall_module as uninstall
+    return await _as_a_job(lambda: uninstall(arguments.package))
+
+
+# The settings every module inherits
+
+@tool(read_only=True)
+async def get_global_settings(_: Arguments) -> dict:
+    """The settings every module inherits (language, time zone, the place for weather and the sun, units,
+    the cards' size ...): what is saved, and the schema of each (type, choices, default)."""
+    from mirrordash_core.features.settings.globals_schema import get_globals_schema
+    schema = (await get_globals_schema())["properties"]
+    return {"settings": load_config().get("globals", {}), "schema": schema}
+
+
+class GlobalSettings(Arguments):
+    settings: dict = Field(description="Only the ones to change: {name: new value}; null takes one back to its default")
+
+
+@tool(GlobalSettings)
+async def update_global_settings(arguments: GlobalSettings) -> dict:
+    """Change some of the settings every module inherits, checked as the admin page's Settings tab checks
+    them; the screen and the modules take them at once (a new time zone is set on the system too)."""
+    from mirrordash_core.features.modules.client import module_host
+    from mirrordash_core.features.modules.schema import (
+        _check_module_settings,
+        validate_config,
+    )
+    from mirrordash_core.features.power.privacy import screen_message
+    from mirrordash_core.features.settings.globals_schema import get_globals_schema
+    from mirrordash_core.forms import cast_values_by_schema
+    from mirrordash_core.host import apply_system_timezone, run_in_background
+    from mirrordash_core.screen import manager
+    schema = await get_globals_schema()
+    if unknown := sorted(set(arguments.settings) - set(schema["properties"])):
+        raise ValueError(f"Not global settings: {', '.join(unknown)}. get_global_settings lists them.")
+    config = load_config()
+    old_timezone = config.get("globals", {}).get("timezone")
+    merged = dict(config.get("globals", {}))
+    for key, value in arguments.settings.items():
+        if value is None:
+            merged.pop(key, None)
+        else:
+            merged[key] = value
+    config["globals"] = cast_values_by_schema(merged, schema)
+    # The admin page's form offers only its choices; an assistant may send anything, so the values are checked
+    # against the schema as a module's are
+    _check_module_settings("Global settings", {key: config["globals"][key] for key in arguments.settings
+                                               if key in config["globals"]}, schema["properties"])
+    validate_config(config)  # ValueError with what is wrong
+    save_config(config)
+    if (timezone := config["globals"].get("timezone")) and timezone != old_timezone:
+        run_in_background(apply_system_timezone(timezone))
+    await manager.broadcast(screen_message(config))
+    await module_host.reload_modules()
+    return {"changed": sorted(arguments.settings)}
+
+
+# Restarting
+
+@tool()
+async def restart_app(_: Arguments) -> dict:
+    """Restart the MirrorDash app (a few seconds; the screen reloads). Not the computer: reboot_mirror."""
+    from mirrordash_core.host import run_in_background, run_restart
+    run_in_background(run_restart())
+    return {"restarting": "app"}
+
+
+@tool()
+async def reboot_mirror(_: Arguments) -> dict:
+    """Restart the whole mirror, the computer too (about a minute away)."""
+    from mirrordash_core.host import reboot_system, sudo_allowed
+    if not await sudo_allowed("/usr/sbin/reboot"):
+        raise ValueError("Restarting the mirror isn't allowed on this OS image.")
+    await reboot_system(delay_sec=2.0)
+    return {"restarting": "mirror"}
