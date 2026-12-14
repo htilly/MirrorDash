@@ -55,7 +55,7 @@ class Permissions(Arguments):
 async def set_module_permissions(arguments: Permissions) -> dict:
     """The owner's yes or no for a module: scripts, automatic updates, test versions. Ask the owner before
     allowing scripts. With only the module, says how they stand."""
-    from mirrordash_core.events import event_bus
+    from mirrordash_core.event_bus import event_bus
     from mirrordash_core.features.modules import service
     from mirrordash_core.features.modules.client import module_host
     from mirrordash_core.features.modules.module_files import (
