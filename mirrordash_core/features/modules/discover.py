@@ -15,13 +15,13 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends
 
 from mirrordash_core.admin import require_api_key
-from mirrordash_core.features.github.token import github_headers
 from mirrordash_core.features.modules.service import (
     OFFICIAL_OWNER,
     github_repo,
     github_screenshot,
     module_title,
 )
+from mirrordash_core.github_token import github_headers
 
 logger = logging.getLogger("mirrordash.core.modules")
 router = APIRouter(prefix="/admin")

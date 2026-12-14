@@ -15,7 +15,6 @@ from fastapi import HTTPException
 
 from mirrordash_core import notifications
 from mirrordash_core.config import get_module_dir, load_config, save_config, version_key
-from mirrordash_core.features.github.token import github_headers
 from mirrordash_core.features.modules import guard, trial
 from mirrordash_core.features.modules.client import module_host
 from mirrordash_core.features.modules.module_files import (
@@ -29,6 +28,7 @@ from mirrordash_core.features.modules.releases import candidate_release
 from mirrordash_core.features.modules.schema import get_module_schema
 from mirrordash_core.features.modules.site_folders import site_links, site_paths
 from mirrordash_core.fetch import REMOTE_JSON_TTL, answered_at, fetch_json_cached
+from mirrordash_core.github_token import github_headers
 from mirrordash_core.host import run_in_background, run_restart
 from mirrordash_core.venv import get_venv_paths, uv_pip, venv_distributions
 

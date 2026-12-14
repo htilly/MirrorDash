@@ -48,7 +48,7 @@ releases, the OS) and the community module list all draw on it. *Settings > GitH
 owner's: 5000 an hour. A fine-grained token with public repositories, read-only, and no permissions is enough.
 
 - It is checked with GitHub (`/rate_limit`) before it is saved, and the card shows what is left this hour.
-- It is sent only to `https://api.github.com/` (`features/github/token.py`: `fetch_json_cached`, the module
+- It is sent only to `https://api.github.com/` (`github_token.py`: `fetch_json_cached`, the module
   install's release lookup and the module search); never to a download or any other host.
 - It is a secret in the config: a backup without a password leaves it out (`secret_settings.py`).
 

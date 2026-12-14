@@ -4,10 +4,11 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from fastapi.testclient import TestClient
 
+from mirrordash_core import github_token as token
 from mirrordash_core.admin import require_api_key
 from mirrordash_core.app import app
 from mirrordash_core.features.backup.secret_settings import SECRET_CONFIG_ENTRIES
-from mirrordash_core.features.github import routes, token
+from mirrordash_core.features.github import routes
 
 LIMIT = {"limit": 5000, "remaining": 4999, "reset": 1765740000}
 

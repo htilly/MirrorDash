@@ -14,8 +14,11 @@
 
     <form hx-post="/admin/panels/system/github/save" hx-target="#github-card" hx-swap="outerHTML"
           style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px;">
-        <input type="password" name="token" class="form-control" autocomplete="off" required maxlength="255"
-               placeholder="{% if has_token %}A new token{% else %}github_pat_...{% endif %}" style="flex: 1 1 240px;">
+        <span class="pw-field" style="display: block; flex: 1 1 240px;">
+            <input type="password" id="github-token" name="token" class="form-control" autocomplete="off" required maxlength="255"
+                   placeholder="{% if has_token %}A new token{% else %}github_pat_...{% endif %}">
+            <button type="button" class="pw-reveal" data-reveal="github-token" aria-controls="github-token" aria-pressed="false">Show</button>
+        </span>
         <button type="submit" class="btn primary" hx-disabled-elt="this">
             <i class="fas fa-save" aria-hidden="true"></i> Save Token
         </button>

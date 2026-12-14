@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, Form, Request
 
 from mirrordash_core.admin import events_header, require_api_key, templates
 from mirrordash_core.config import load_config, save_config
-from mirrordash_core.features.github.token import API_HOST
+from mirrordash_core.github_token import API_HOST
 
 router = APIRouter(prefix="/admin")
 RATE_LIMIT_URL = API_HOST + "rate_limit"
