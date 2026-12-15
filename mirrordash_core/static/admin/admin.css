@@ -2362,7 +2362,9 @@ button.mirror-tile-name:focus-visible::after { outline: 2px solid var(--primary)
 }
 .mirror-stack-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; padding: 2px 2px 0; color: var(--text-muted); font-size: 0.68rem; }
 .mirror-stack-name { min-width: 0; overflow-wrap: anywhere; color: var(--text-secondary); font-weight: 600; }
-.mirror-tile[draggable="true"] { cursor: grab; }
+/* No text to select in a tile the mouse drags: a press on its name could start a selection instead of the drag,
+   and once text is selected the next press drags that text, not the tile (WebKit, Safari) */
+.mirror-tile[draggable="true"] { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-user-drag: element; }
 .mirror-tile.dragging { opacity: 0.4; }
 .mirror-slot.drop-target { outline: 1px dashed var(--primary); outline-offset: 2px; }
 .mirror-tile.drop-before { box-shadow: 0 -3px 0 var(--primary); }

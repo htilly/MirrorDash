@@ -19,6 +19,7 @@ document.addEventListener('dragstart', event => {
     const tile = event.target.closest?.('.mirror-tile[data-instance]');
     if (!tile) return;
     draggedInstance = tile.dataset.instance;
+    getSelection()?.removeAllRanges();  // a selection left over would be dragged instead of the tile
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', draggedInstance);  // Firefox starts no drag without data
     tile.classList.add('dragging');
@@ -47,5 +48,8 @@ document.addEventListener('drop', event => {
     const values = {position: place.slot.dataset.position};
     if (place.before) values.before = place.before.dataset.instance;
     htmx.ajax('POST', `/admin/panels/modules/move?instance_id=${encodeURIComponent(draggedInstance)}`, {values, swap: 'none'});
+    // The move redraws the map, so the dragged tile leaves the page and its dragend never reaches the document
+    draggedInstance = null;
     clearDropMarks();
+    getSelection()?.removeAllRanges();
 });
