@@ -2106,6 +2106,25 @@ def test_place_instance_moves_it_last_at_the_new_position():
     save.assert_called_once()
 
 
+
+def test_place_instance_before_another_reorders_and_moves():
+    from mirrordash_core.features.modules.service import place_instance
+
+    def top_left(saved):
+        return [k for k, v in saved.items() if isinstance(v, dict) and v.get("position") == "top_left"]
+    with patch("mirrordash_core.features.modules.service.load_config", side_effect=lambda: _order_cfg()), \
+         patch("mirrordash_core.features.modules.service.save_config") as save:
+        assert place_instance("x", "top_left", before="b") is True  # dropped on b's tile
+        assert top_left(save.call_args[0][0]["modules"]) == ["a", "x", "b", "d"]
+        assert place_instance("d", "top_left", before="a") is True  # the same position: a new order
+        assert top_left(save.call_args[0][0]["modules"]) == ["d", "a", "b"]
+        assert place_instance("x", "top_left", before="c") is True  # c is elsewhere: last
+        assert top_left(save.call_args[0][0]["modules"]) == ["a", "b", "d", "x"]
+        save.reset_mock()
+        assert place_instance("a", "top_left", before="b") is False  # already just before b
+        assert place_instance("b", "top_left", before="b") is False  # on its own tile
+    save.assert_not_called()
+
 def test_move_route_to_another_position(client):
     url = "/admin/panels/modules/move"
     headers = {"X-API-Key": "secret"}
@@ -2117,6 +2136,8 @@ def test_move_route_to_another_position(client):
         assert save.call_args[0][0]["modules"]["a"]["position"] == "bottom_right"
         reload.assert_awaited_once()
         assert client.post(f"{url}?instance_id=a", data={"position": "top_left"}, headers=headers).status_code == 204
+        r = client.post(f"{url}?instance_id=d", data={"position": "top_left", "before": "a"}, headers=headers)
+        assert r.status_code == 200 and next(iter(save.call_args[0][0]["modules"])) == "d"
         assert client.post(f"{url}?instance_id=a", data={"position": "nowhere"}, headers=headers).status_code == 422
         assert client.post(f"{url}?instance_id=nope", data={"position": "top_left"}, headers=headers).status_code == 404
 
@@ -2152,6 +2173,9 @@ def test_screen_map_arrows_only_when_interactive_and_not_at_the_ends(client):
     assert '<option value="background" >Background</option>' in menu
     assert """hx-on::response-error='this.value = "bottom_right"'""" in menu  # a failed move shows where it still is
     assert "mirror-tile-place" not in dashboard_html
+    # Tiles drag only on the Modules page; every position is a place to drop
+    assert 'draggable="true" data-instance="mirrordash-clock-4"' in modules_html and "draggable" not in dashboard_html
+    assert 'data-position="bottom_right"' in modules_html
 
 
 def test_a_modules_root_help_reaches_its_settings_header(client):

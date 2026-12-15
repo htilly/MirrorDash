@@ -169,23 +169,31 @@ def move_instance(instance_id: str, direction: int) -> bool:
     return True
 
 
-def place_instance(instance_id: str, position: str) -> bool:
-    """Move an instance to another screen position, last among those already there (the order of `modules`
-    is the stacking order). False when it is there already. KeyError if unknown, ValueError for a position
-    that does not exist."""
+def place_instance(instance_id: str, position: str, before: str | None = None) -> bool:
+    """Move an instance to a screen position: just before the instance `before` when that one is there (a drop
+    on its tile), else last there (the order of `modules` is the stacking order). False when nothing changes.
+    KeyError if unknown, ValueError for a position that does not exist."""
     if position not in POSITIONS:
         raise ValueError(position)
     config = load_config()
     modules = config.get("modules", {})
     if not isinstance(modules.get(instance_id), dict):
         raise KeyError(instance_id)
-    if modules[instance_id].get("position", "middle_center") == position:
+    old_position = modules[instance_id].get("position", "middle_center")
+    if (before is None or before == instance_id) and old_position == position:
         return False
-    instance = modules.pop(instance_id)
-    modules[instance_id] = {**instance, "position": position}
+    rest = [key for key in modules if key != instance_id]
+    target = modules.get(before)
+    there = isinstance(target, dict) and target.get("position", "middle_center") == position
+    at = rest.index(before) if there else len(rest)
+    order = [*rest[:at], instance_id, *rest[at:]]
+    def here(keys):  # the order within the position, which is all a drop can change there
+        return [key for key in keys if isinstance(modules[key], dict) and modules[key].get("position", "middle_center") == position]
+    if old_position == position and here(order) == here(modules):
+        return False
+    config["modules"] = {key: {**modules[key], "position": position} if key == instance_id else modules[key] for key in order}
     save_config(config)
     return True
-
 
 def check_package_name(package_name: str, allow_git: bool = True) -> None:
     """Trust boundary: a PyPI-safe name, a local path or a GitHub git+https URL, never `..`, and never
