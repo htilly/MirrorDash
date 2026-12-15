@@ -11,6 +11,7 @@ There are two kinds of releases:
 
 ### App
 
+- Dragging a module in the map on the Modules page no longer selects its text instead, which happened most often on the second drag.
 - **Move a module to another place on the mirror right in the map**: drag a module in the map on the Modules page to another place, or onto another module to put it just before that one. Each module also has a *Move to* menu, for a phone or the keyboard, and the arrows still change the order within a place.
 - The map on the Modules page fits a phone again: since 0.21.5.post5 a module's switch and arrows stuck out of its tile on a narrow screen. The arrows now go under the *Move to* menu there.
 - **The map on the Modules page shows what the mirror does with each module**: modules that take turns in one place are one stack, with the group's name and how often they switch, and a module shows small marks for a schedule, for being shown in privacy mode and for a size of its own.
