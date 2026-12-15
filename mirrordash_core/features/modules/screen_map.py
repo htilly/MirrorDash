@@ -58,29 +58,15 @@ def stacks(placed: list[dict]) -> list[dict]:
     return items
 
 
-THIRD = 100 / 3  # a card wider than this share of the screen reaches into the next column
-
-
-def reach(position: str, width: int) -> set[str]:
-    """The other columns of its band a card this wide (percent of the screen) reaches into: from the center
-    both ways, from a side toward the other side."""
-    column = position.rsplit("_", 1)[-1]
-    if width <= THIRD:
-        return set()
-    if column == "center":
-        return {"left", "right"}
-    other = "right" if column == "left" else "left"
-    return {"center", other} if width > 2 * THIRD else {"center"}
+THIRD = 100 / 3  # a card wider than this share of the screen gets a row of its own across its band
 
 
 def band_rows(screen_layout: dict, positions: list[str]) -> list[dict]:
-    """A band of the map as rows, from the edge its positions are pinned to inward: {"cells": [(position,
-    items)], "first"} with each position's stacks (stacks()) up to its next wide card, and {"wide": m,
-    "position", "covers"} for a card wider than its column, across the band at its place in the order.
-    covers names the modules it may lie over on the mirror: those in the columns it reaches when nothing
-    of its own position is between it and the edge."""
-    # ponytail: the map doesn't know how tall a card is, so "may cover" only looks at the order: a wide card
-    # after something of its own position counts as clear, though a tall card next to it can still reach it.
+    """A band of the map as rows, from the edge its positions are pinned to inward, as the mirror lays it
+    out (static/js/kiosk/bands.js): {"cells": [(position, items)], "first"} with each position's stacks
+    (stacks()) up to its next wide card, and {"wide": m, "position"} for a card wider than a third of the
+    screen, across the band at its place in the order. A wide card that comes first in its position keeps
+    the edge: the other positions start beyond it."""
     split = {}
     for position in positions:
         parts, wides = [[]], []
@@ -91,22 +77,18 @@ def band_rows(screen_layout: dict, positions: list[str]) -> list[dict]:
                 parts.append([])
             else:
                 parts[-1].append(item)
-        split[position] = (parts, wides)
-
-    def names(position):
-        return [m["name"] for item in split[position][0][0] for m in item.get("members") or [item["tile"]]]
+        lead = 0
+        while lead < len(wides) and not parts[lead]:
+            lead += 1
+        split[position] = (parts, wides, lead)
+    max_lead = max(lead for _, _, lead in split.values())
 
     rows = []
-    for k in range(max(len(wides) for _, wides in split.values()) + 1):
-        cells = [(p, split[p][0][k] if k < len(split[p][0]) else []) for p in positions]
-        if k == 0 or any(items for _, items in cells):
-            rows.append({"cells": cells, "first": k == 0})
-        for position in positions:
-            parts, wides = split[position]
-            if k < len(wides):
-                m = wides[k]
-                at_edge = k == 0 and not parts[0]
-                covers = [name for p in positions if p.rsplit("_", 1)[-1] in reach(position, m["width_percent"])
-                          for name in names(p)] if at_edge else []
-                rows.append({"wide": m, "position": position, "covers": covers})
+    for r in range(max(len(parts) + max_lead - lead for parts, _, lead in split.values())):
+        at = {p: r - (max_lead - lead) for p, (_, _, lead) in split.items()}
+        cells = [(p, split[p][0][at[p]] if 0 <= at[p] < len(split[p][0]) else []) for p in positions]
+        first = not any("cells" in row for row in rows)
+        if any(items for _, items in cells) or (first and r == max_lead):  # an empty band still has its slots
+            rows.append({"cells": cells, "first": first})
+        rows += [{"wide": split[p][1][at[p]], "position": p} for p in positions if 0 <= at[p] < len(split[p][1])]
     return rows

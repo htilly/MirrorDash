@@ -74,28 +74,27 @@ def test_the_bottom_row_stacks_upward_so_its_arrows_turn_round():
 
 
 def test_a_card_wider_than_its_column_goes_across_the_band_at_its_place():
-    """News 100% wide, lowest at bottom center (the mirror stacks the bottom upward): it lies over Opening
-    Hours there. Pushed up past Skollov it gets its own row above, and covers nothing."""
+    """As the mirror lays it out (bands.js): News 100% wide, first at bottom center, keeps the bottom edge and
+    Opening Hours goes above it. Pushed up past Skollov, News gets its own row beyond both."""
     from mirrordash_core.features.modules.screen_map import band_rows
 
     def m(name, width=0):
         return {"id": name, "name": name, "width_percent": width, "carousel_group": ""}
+
+    def names(rows):
+        return [r["wide"]["name"] if "wide" in r else [[i["tile"]["name"] for i in items] for _, items in r["cells"]]
+                for r in rows]
     bottom = ["bottom_left", "bottom_center", "bottom_right"]
     hours, skollov, news = m("Opening Hours"), m("Skollov"), m("News", 100)
 
     rows = band_rows({"bottom_left": [hours], "bottom_center": [news, skollov]}, bottom)
-    assert [r.get("wide", {}).get("name") for r in rows] == [None, "News", None]
-    assert rows[1]["covers"] == ["Opening Hours"]
-    assert [[i["tile"]["name"] for i in items] for _, items in rows[0]["cells"]] == [["Opening Hours"], [], []]
+    assert names(rows) == ["News", [["Opening Hours"], ["Skollov"], []]] and rows[1]["first"]
 
     rows = band_rows({"bottom_left": [hours], "bottom_center": [skollov, news]}, bottom)
-    assert [[i["tile"]["name"] for i in items] for _, items in rows[0]["cells"]] == [["Opening Hours"], ["Skollov"], []]
-    assert rows[1]["wide"]["name"] == "News" and rows[1]["covers"] == [] and len(rows) == 2
+    assert names(rows) == [[["Opening Hours"], ["Skollov"], []], "News"]
 
-    # Half the screen from the left reaches the center only; a third or less stays in its column
-    rows = band_rows({"top_left": [m("A", 50)], "top_center": [m("B")], "top_right": [m("C")]},
-                     ["top_left", "top_center", "top_right"])
-    assert rows[1]["covers"] == ["B"]
+    # Only a wide card: its slots are still there, beyond it; a third or less stays in its column
+    assert names(band_rows({"bottom_center": [news]}, bottom)) == ["News", [[], [], []]]
     assert len(band_rows({"top_left": [m("A", 30)]}, ["top_left", "top_center", "top_right"])) == 1
 
 
@@ -111,4 +110,3 @@ def test_the_map_draws_a_wide_card_as_wide_as_on_the_mirror():
         screen_layout={"bottom_left": [tile("o", "Opening Hours")], "bottom_center": [tile("n", "News", 100)]},
         interactive=True)
     assert 'mirror-slot--wide" data-position="bottom_center"' in html and "width: 100%" in html
-    assert "May cover Opening Hours on the mirror" in html

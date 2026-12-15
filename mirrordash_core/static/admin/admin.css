@@ -2311,7 +2311,6 @@ header {
 .mirror-slot.gap { min-height: 0; }  /* a position with nothing between two wide cards */
 /* A card wider than its column (screen_map.py band_rows): across the band, as wide as on the mirror */
 .mirror-slot--wide { min-height: 0; }
-.mirror-wide-covers { display: flex; gap: 6px; align-items: baseline; color: var(--warning); font-size: 0.7rem; }
 .mirror-slot.empty { border: 1px dashed rgba(255, 255, 255, 0.06); }
 .mirror-tile {
     position: relative;
