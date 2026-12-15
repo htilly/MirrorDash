@@ -58,13 +58,17 @@ def stacks(placed: list[dict]) -> list[dict]:
     return items
 
 
-THIRD = 100 / 3  # a card wider than this share of the screen gets a row of its own across its band
+# A card with a Width over this share of the screen gets a row of its own across its band in the map.
+# ponytail: Width is a cap, and the mirror (bands.js) measures whether a card really lies across another
+# column; the map can't, so it guesses from the setting: half the screen reaches past a neighbour's third
+# for sure, while a card a little over a third wide (35 %) is usually narrower than its cap.
+WIDE = 50
 
 
 def band_rows(screen_layout: dict, positions: list[str]) -> list[dict]:
     """A band of the map as rows, from the edge its positions are pinned to inward, as the mirror lays it
     out (static/js/kiosk/bands.js): {"cells": [(position, items)], "first"} with each position's stacks
-    (stacks()) up to its next wide card, and {"wide": m, "position"} for a card wider than a third of the
+    (stacks()) up to its next wide card, and {"wide": m, "position"} for a card at least WIDE percent of the
     screen, across the band at its place in the order. A wide card that comes first in its position keeps
     the edge: the other positions start beyond it."""
     split = {}
@@ -72,7 +76,7 @@ def band_rows(screen_layout: dict, positions: list[str]) -> list[dict]:
         parts, wides = [[]], []
         for item in stacks(screen_layout.get(position, [])):
             tile = item.get("tile")
-            if len(positions) > 1 and tile and (tile.get("width_percent") or 0) > THIRD:
+            if len(positions) > 1 and tile and (tile.get("width_percent") or 0) >= WIDE:
                 wides.append(tile)
                 parts.append([])
             else:

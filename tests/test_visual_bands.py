@@ -43,3 +43,14 @@ def test_pushed_up_it_goes_beyond_the_tallest_column_and_back_when_narrow(page):
     page.wait_for_timeout(800)
     assert _box(page, "news")["bottom"] == pytest.approx(_box(page, "skollov")["top"] - GAP, abs=1)
     assert page.evaluate("document.querySelector('[data-module=news]').style.marginBottom") == ""
+
+
+def test_a_card_a_little_over_a_third_that_reaches_no_other_column_moves_nothing(page):
+    """Width is a cap: the weather at 35 % in the top right is narrower than that, so the clock and the
+    calendar in the top left stay at the top (0.21.5.post8 pushed them down under it)."""
+    send = _mirror_page(page)
+    send(_card("clock", "top_left", 0, 100))
+    send({**_card("weather", "top_right", 0, 350, width=35), "html": "<div style='height: 350px; width: 300px'>w</div>"})
+    page.wait_for_timeout(800)
+    assert _box(page, "clock")["top"] == pytest.approx(60, abs=1)
+    assert page.evaluate("document.querySelector('[data-module=clock]').style.marginTop") == ""

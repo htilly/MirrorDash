@@ -93,9 +93,9 @@ def test_a_card_wider_than_its_column_goes_across_the_band_at_its_place():
     rows = band_rows({"bottom_left": [hours], "bottom_center": [skollov, news]}, bottom)
     assert names(rows) == [[["Opening Hours"], ["Skollov"], []], "News"]
 
-    # Only a wide card: its slots are still there, beyond it; a third or less stays in its column
+    # Only a wide card: its slots are still there, beyond it; a little over a third (35 %, a cap the card rarely fills) stays in its column
     assert names(band_rows({"bottom_center": [news]}, bottom)) == ["News", [[], [], []]]
-    assert len(band_rows({"top_left": [m("A", 30)]}, ["top_left", "top_center", "top_right"])) == 1
+    assert len(band_rows({"top_left": [m("A", 35)]}, ["top_left", "top_center", "top_right"])) == 1
 
 
 def test_the_map_draws_a_wide_card_as_wide_as_on_the_mirror():
