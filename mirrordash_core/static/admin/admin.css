@@ -2308,6 +2308,10 @@ header {
 .mirror-slot { display: grid; gap: 6px; align-content: start; min-width: 0; min-height: 46px; border-radius: 8px; }
 /* The bottom positions stack upward on the mirror (style.css #bottom_*: the first in the order is lowest), so here too */
 .mirror-slot[data-position^="bottom_"] { display: flex; flex-direction: column-reverse; justify-content: flex-start; }
+.mirror-slot.gap { min-height: 0; }  /* a position with nothing between two wide cards */
+/* A card wider than its column (screen_map.py band_rows): across the band, as wide as on the mirror */
+.mirror-slot--wide { min-height: 0; }
+.mirror-wide-covers { display: flex; gap: 6px; align-items: baseline; color: var(--warning); font-size: 0.7rem; }
 .mirror-slot.empty { border: 1px dashed rgba(255, 255, 255, 0.06); }
 .mirror-tile {
     position: relative;

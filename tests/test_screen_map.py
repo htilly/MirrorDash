@@ -35,7 +35,7 @@ def test_a_carousel_group_is_one_stack_where_its_first_member_is():
 
 def test_the_map_draws_a_group_as_a_stack_and_the_marks():
     from mirrordash_core.admin import templates
-    from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_stacks
+    from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_rows
 
     def tile(instance_id, name, **more):
         return {"id": instance_id, "name": name, "icon": "fa-clock", "enabled": True, "module": "m", "package": None,
@@ -54,7 +54,7 @@ def test_the_bottom_row_stacks_upward_so_its_arrows_turn_round():
     """On the mirror the first module at a bottom position is the lowest (style.css #bottom_*): its arrow up
     moves it later in the order, and it has no arrow down."""
     from mirrordash_core.admin import templates
-    from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_stacks
+    from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_rows
 
     def tile(instance_id, name):
         return {"id": instance_id, "name": name, "icon": "fa-clock", "enabled": True, "module": "m", "package": None,
@@ -71,3 +71,44 @@ def test_the_bottom_row_stacks_upward_so_its_arrows_turn_round():
             assert "hidden" in arrow(html, "Skollov", "down") and "hidden" in arrow(html, "News", "up")
         else:
             assert "hidden" in arrow(html, "Skollov", "up") and "direction=down" in arrow(html, "Skollov", "down")
+
+
+def test_a_card_wider_than_its_column_goes_across_the_band_at_its_place():
+    """News 100% wide, lowest at bottom center (the mirror stacks the bottom upward): it lies over Opening
+    Hours there. Pushed up past Skollov it gets its own row above, and covers nothing."""
+    from mirrordash_core.features.modules.screen_map import band_rows
+
+    def m(name, width=0):
+        return {"id": name, "name": name, "width_percent": width, "carousel_group": ""}
+    bottom = ["bottom_left", "bottom_center", "bottom_right"]
+    hours, skollov, news = m("Opening Hours"), m("Skollov"), m("News", 100)
+
+    rows = band_rows({"bottom_left": [hours], "bottom_center": [news, skollov]}, bottom)
+    assert [r.get("wide", {}).get("name") for r in rows] == [None, "News", None]
+    assert rows[1]["covers"] == ["Opening Hours"]
+    assert [[i["tile"]["name"] for i in items] for _, items in rows[0]["cells"]] == [["Opening Hours"], [], []]
+
+    rows = band_rows({"bottom_left": [hours], "bottom_center": [skollov, news]}, bottom)
+    assert [[i["tile"]["name"] for i in items] for _, items in rows[0]["cells"]] == [["Opening Hours"], ["Skollov"], []]
+    assert rows[1]["wide"]["name"] == "News" and rows[1]["covers"] == [] and len(rows) == 2
+
+    # Half the screen from the left reaches the center only; a third or less stays in its column
+    rows = band_rows({"top_left": [m("A", 50)], "top_center": [m("B")], "top_right": [m("C")]},
+                     ["top_left", "top_center", "top_right"])
+    assert rows[1]["covers"] == ["B"]
+    assert len(band_rows({"top_left": [m("A", 30)]}, ["top_left", "top_center", "top_right"])) == 1
+
+
+def test_the_map_draws_a_wide_card_as_wide_as_on_the_mirror():
+    from mirrordash_core.admin import templates
+    from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_rows
+
+    def tile(instance_id, name, width=0):
+        return {"id": instance_id, "name": name, "icon": "fa-clock", "enabled": True, "module": "m", "package": None,
+                "disabled_reason": None, "carousel_group": "", "carousel_interval": None, "badges": [],
+                "width_percent": width}
+    html = templates.env.get_template("screen_map.html").render(
+        screen_layout={"bottom_left": [tile("o", "Opening Hours")], "bottom_center": [tile("n", "News", 100)]},
+        interactive=True)
+    assert 'mirror-slot--wide" data-position="bottom_center"' in html and "width: 100%" in html
+    assert "May cover Opening Hours on the mirror" in html

@@ -2,7 +2,8 @@
    the full-screen layers in front and behind as a band each, shown only when a module is there.
    Heights follow the content, so a busy position never squeezes the others. Needs screen_layout; with
    interactive set, a module opens its settings and has a switch that turns it on or off. A carousel group
-   is one stack, as the mirror shows it in one place (screen_map.py stacks). #}
+   is one stack, as the mirror shows it in one place, and a card wider than its column is as wide as on the
+   mirror, across the band at its place in the order (screen_map.py band_rows). #}
 {% macro icon(m) %}{% if m.icon.startswith('data:') %}<span class="module-svg-icon" style="--icon: url('{{ m.icon }}')" aria-hidden="true"></span>{% else %}<i class="fas {{ m.icon }}" aria-hidden="true"></i>{% endif %}{% endmacro %}
 {# The marks for the core settings that differ from the default: a schedule, privacy mode, a size (screen_map.py badges) #}
 {% macro marks(m) %}{% if m.badges %}<span class="mirror-tile-marks">{% for b in m.badges %}<span class="mirror-tile-mark" title="{{ b.label }}"><i class="fas {{ b.icon }}" aria-hidden="true"></i>{{ b.text }}<span class="sr-only">{{ b.label }}</span></span>{% endfor %}</span>{% endif %}{% endmacro %}
@@ -78,6 +79,24 @@
         </div>
     {% endif %}
 {% endmacro %}
+{# One position's items in a row of its band: a module, or a carousel group as a stack #}
+{% macro items_of(items, placed, position, where) %}
+    {% for item in items %}
+        {% if item.members %}
+            {# A carousel group: its modules take turns in one place on the mirror #}
+            <div class="mirror-stack">
+                <span class="mirror-stack-head">
+                    <i class="fas fa-layer-group" aria-hidden="true"></i>
+                    <span class="mirror-stack-name">{{ item.group }}</span>
+                    <span class="mirror-stack-every">every {{ item.interval }} s</span>
+                </span>
+                {% for m in item.members %}{{ tile(m, placed, position, where) }}{% endfor %}
+            </div>
+        {% else %}
+            {{ tile(item.tile, placed, position, where) }}
+        {% endif %}
+    {% endfor %}
+{% endmacro %}
 <div class="mirror-pane">
     {% for label, positions in [('In front', ['foreground']),
                                 ('Top', ['top_left', 'top_center', 'top_right']),
@@ -85,31 +104,35 @@
                                 ('Bottom', ['bottom_left', 'bottom_center', 'bottom_right']),
                                 ('Behind', ['background'])]
           if positions|length > 1 or screen_layout.get(positions[0]) %}
+        {% set rows = screen_rows(screen_layout, positions) %}
         <div class="mirror-band">
             <span class="mirror-band-label">{{ label }}</span>
-            <div class="mirror-slots{% if positions|length == 1 %} mirror-slots--full{% endif %}">
-                {% for position in positions %}
+            {# The bottom band is pinned to the bottom edge, so its rows go upward from there as on the mirror #}
+            {% for row in (rows|reverse|list if label == 'Bottom' else rows) %}
+                {% if row.wide %}
+                    {% set m, position = row.wide, row.position %}
                     {% set placed = screen_layout.get(position, []) %}
-                    {% set where = position.replace('_', ' ') %}
-                    <div class="mirror-slot{% if not placed %} empty{% endif %}" title="{{ where|capitalize }}" data-position="{{ position }}">
-                        {% for item in screen_stacks(placed) %}
-                            {% if item.members %}
-                                {# A carousel group: its modules take turns in one place on the mirror #}
-                                <div class="mirror-stack">
-                                    <span class="mirror-stack-head">
-                                        <i class="fas fa-layer-group" aria-hidden="true"></i>
-                                        <span class="mirror-stack-name">{{ item.group }}</span>
-                                        <span class="mirror-stack-every">every {{ item.interval }} s</span>
-                                    </span>
-                                    {% for m in item.members %}{{ tile(m, placed, position, where) }}{% endfor %}
-                                </div>
-                            {% else %}
-                                {{ tile(item.tile, placed, position, where) }}
-                            {% endif %}
+                    {# As wide as on the mirror, from where its position is anchored #}
+                    <div class="mirror-slot mirror-slot--wide" data-position="{{ position }}"
+                         title="{{ position.replace('_', ' ')|capitalize }}, {{ m.width_percent }}% wide"
+                         style="width: {{ m.width_percent }}%; justify-self: {{ {'left': 'start', 'right': 'end'}.get(position.rsplit('_', 1)[-1], 'center') }}">
+                        {{ tile(m, placed, position, position.replace('_', ' ')) }}
+                        {% if row.covers %}
+                            <span class="mirror-wide-covers"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>May cover {{ row.covers|join(', ') }} on the mirror</span>
+                        {% endif %}
+                    </div>
+                {% else %}
+                    <div class="mirror-slots{% if positions|length == 1 %} mirror-slots--full{% endif %}">
+                        {% for position, items in row.cells %}
+                            {% set placed = screen_layout.get(position, []) %}
+                            {% set where = position.replace('_', ' ') %}
+                            <div class="mirror-slot{% if not placed and row.first %} empty{% elif not items %} gap{% endif %}" title="{{ where|capitalize }}" data-position="{{ position }}">
+                                {{ items_of(items, placed, position, where) }}
+                            </div>
                         {% endfor %}
                     </div>
-                {% endfor %}
-            </div>
+                {% endif %}
+            {% endfor %}
         </div>
     {% endfor %}
 </div>

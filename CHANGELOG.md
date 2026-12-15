@@ -15,6 +15,7 @@ There are two kinds of releases:
 - The map on the Modules page fits a phone again: since 0.21.5.post5 a module's switch and arrows stuck out of its tile on a narrow screen. The arrows now go under the *Move to* menu there.
 - **The map on the Modules page shows what the mirror does with each module**: modules that take turns in one place are one stack, with the group's name and how often they switch, and a module shows small marks for a schedule, for being shown in privacy mode and for a size of its own.
 - The map on the Modules page shows the bottom row the way the mirror does: there the first module is the lowest, and the arrows move a module the way they point. A schedule's weekdays read *Mon–Fri*.
+- **A wide module is as wide in the map as on the mirror**: a module wider than its column (*Width* over a third of the screen) goes across its band in the map, at its place in the order, and says when it may lie over a module in another column on the mirror, such as a full-width news card at the bottom over the opening hours.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
 
 ## [0.21.5-os3] - 2026-12-13
