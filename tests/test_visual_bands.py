@@ -1,0 +1,45 @@
+"""A card wider than a third of the screen gets a row of its own across its band, and the other columns move
+out of its way (static/js/kiosk/bands.js), in WebKit as the mirror's screen runs. Left out of the default run
+like test_visual_card_size.py. Run: uv run pytest tests/test_visual_bands.py"""
+import pytest
+from test_visual_card_size import _mirror_page
+
+pytestmark = pytest.mark.only_browser("webkit")
+GAP = 30  # style.css --widget-gap
+
+
+def _card(name, position, order, height, width=0):
+    return {"module": name, "position": position, "order": order, "width_percent": width, "height_percent": 0,
+            "opacity_percent": 100, "html": f"<div style='height: {height}px'>{name}</div>"}
+
+
+def _box(page, name):
+    return page.evaluate(f"(() => {{ const r = document.querySelector('[data-module={name}]').getBoundingClientRect(); return {{top: r.top, bottom: r.bottom}}; }})()")
+
+
+def test_a_full_width_card_keeps_the_bottom_edge_and_the_corner_goes_above_it(page):
+    send = _mirror_page(page)
+    send(_card("hours", "bottom_left", 0, 150))
+    send(_card("news", "bottom_center", 0, 80, width=100))
+    send(_card("skollov", "bottom_center", 1, 200))
+    page.wait_for_timeout(800)  # the cards drawn, then a frame for bands.js
+    news, hours, skollov = _box(page, "news"), _box(page, "hours"), _box(page, "skollov")
+    assert news["bottom"] == pytest.approx(720 - 60, abs=1)
+    assert hours["bottom"] <= news["top"] - GAP + 1 and skollov["bottom"] <= news["top"] - GAP + 1
+    assert hours["bottom"] == pytest.approx(skollov["bottom"], abs=1)  # both start the row beyond it
+
+
+def test_pushed_up_it_goes_beyond_the_tallest_column_and_back_when_narrow(page):
+    send = _mirror_page(page)
+    send(_card("hours", "bottom_left", 0, 250))
+    send(_card("skollov", "bottom_center", 0, 100))
+    send(_card("news", "bottom_center", 1, 80, width=100))
+    page.wait_for_timeout(800)
+    news, hours, skollov = _box(page, "news"), _box(page, "hours"), _box(page, "skollov")
+    assert hours["bottom"] == pytest.approx(660, abs=1) and skollov["bottom"] == pytest.approx(660, abs=1)
+    assert news["bottom"] == pytest.approx(hours["top"] - GAP, abs=1)  # beyond the taller corner, not just Skollov
+
+    send(_card("news", "bottom_center", 1, 80, width=30))  # a third or less: no row of its own, no margins
+    page.wait_for_timeout(800)
+    assert _box(page, "news")["bottom"] == pytest.approx(_box(page, "skollov")["top"] - GAP, abs=1)
+    assert page.evaluate("document.querySelector('[data-module=news]').style.marginBottom") == ""

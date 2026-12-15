@@ -117,9 +117,6 @@
                          title="{{ position.replace('_', ' ')|capitalize }}, {{ m.width_percent }}% wide"
                          style="width: {{ m.width_percent }}%; justify-self: {{ {'left': 'start', 'right': 'end'}.get(position.rsplit('_', 1)[-1], 'center') }}">
                         {{ tile(m, placed, position, position.replace('_', ' ')) }}
-                        {% if row.covers %}
-                            <span class="mirror-wide-covers"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>May cover {{ row.covers|join(', ') }} on the mirror</span>
-                        {% endif %}
                     </div>
                 {% else %}
                     <div class="mirror-slots{% if positions|length == 1 %} mirror-slots--full{% endif %}">
