@@ -28,6 +28,7 @@ from mirrordash_core.features.modules.releases import candidate_release
 from mirrordash_core.features.modules.schema import get_module_schema
 from mirrordash_core.features.modules.site_folders import site_links, site_paths
 from mirrordash_core.fetch import REMOTE_JSON_TTL, answered_at, fetch_json_cached
+from mirrordash_core.forms import POSITIONS
 from mirrordash_core.github_token import github_headers
 from mirrordash_core.host import run_in_background, run_restart
 from mirrordash_core.venv import get_venv_paths, uv_pip, venv_distributions
@@ -164,6 +165,24 @@ def move_instance(instance_id: str, direction: int) -> bool:
     # The instances of this position take the places the position held, in the new order
     queue = iter(same)
     config["modules"] = {(key := next(queue) if k in same else k): modules[key] for k in modules}
+    save_config(config)
+    return True
+
+
+def place_instance(instance_id: str, position: str) -> bool:
+    """Move an instance to another screen position, last among those already there (the order of `modules`
+    is the stacking order). False when it is there already. KeyError if unknown, ValueError for a position
+    that does not exist."""
+    if position not in POSITIONS:
+        raise ValueError(position)
+    config = load_config()
+    modules = config.get("modules", {})
+    if not isinstance(modules.get(instance_id), dict):
+        raise KeyError(instance_id)
+    if modules[instance_id].get("position", "middle_center") == position:
+        return False
+    instance = modules.pop(instance_id)
+    modules[instance_id] = {**instance, "position": position}
     save_config(config)
     return True
 
