@@ -2310,6 +2310,7 @@ header {
 .mirror-tile {
     position: relative;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);  /* never wider than its slot, however wide the move row would be */
     gap: 6px;
     min-width: 0;
     padding: 8px;
@@ -2334,8 +2335,8 @@ button.mirror-tile-name { cursor: pointer; }
 button.mirror-tile-name::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }  /* the whole tile opens it */
 button.mirror-tile-name:focus-visible { outline: none; }
 button.mirror-tile-name:focus-visible::after { outline: 2px solid var(--primary); outline-offset: 2px; }
-.mirror-tile-move { display: flex; align-items: center; justify-content: flex-end; margin: 0 -8px -6px; position: relative; z-index: 1; }  /* its own row under the name, above the name's ::after */
-.mirror-tile-place { flex: 1; min-width: 0; margin-right: auto; padding: 2px 4px; border-color: transparent; background: none; color: var(--text-muted); font-size: 0.68rem; }
+.mirror-tile-move { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin: 0 -8px -6px; position: relative; z-index: 1; }  /* its own row under the name, above the name's ::after; on a phone's narrow tile the arrows wrap under the menu */
+.mirror-tile-place { flex: 1 1 5.5rem; min-width: 0; margin-right: auto; padding: 2px 4px; border-color: transparent; background: none; color: var(--text-muted); font-size: 0.68rem; }
 .mirror-tile-place:hover, .mirror-tile-place:focus-visible { border-color: var(--card-border); color: var(--text-primary); }
 .mirror-tile-arrow { padding: 6px 10px; border: 0; background: none; color: var(--text-muted); font-size: 0.7rem; cursor: pointer; }
 .mirror-tile-arrow:hover, .mirror-tile-arrow:focus-visible { color: var(--text-primary); }
