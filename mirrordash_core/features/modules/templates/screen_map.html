@@ -56,12 +56,15 @@
                     {% endfor %}
                 </select>
                 {% if placed|length > 1 %}
-                    {# Order within this position; no up arrow on the first, no down arrow on the last #}
-                    {% for dir, arrow in [('up', 'fa-chevron-up'), ('down', 'fa-chevron-down')] %}
+                    {# Order within this position, as the arrows look: the bottom positions stack upward on the mirror
+                       (style.css), so there the first is lowest and up moves a module later in the order #}
+                    {% set upward = position.startswith('bottom_') %}
+                    {% for dir, arrow, step, at_end in [('up', 'fa-chevron-up', 'down' if upward else 'up', last if upward else first),
+                                                        ('down', 'fa-chevron-down', 'up' if upward else 'down', first if upward else last)] %}
                         <button type="button" class="mirror-tile-arrow"
                                 aria-label="Move {{ m.name }} {{ dir }}"
-                                {% if (dir == 'up' and first) or (dir == 'down' and last) %}hidden{% endif %}
-                                hx-post="/admin/panels/modules/move?instance_id={{ m.id }}&direction={{ dir }}"
+                                {% if at_end %}hidden{% endif %}
+                                hx-post="/admin/panels/modules/move?instance_id={{ m.id }}&direction={{ step }}"
                                 hx-swap="none"><i class="fas {{ arrow }}" aria-hidden="true"></i></button>
                     {% endfor %}
                 {% endif %}

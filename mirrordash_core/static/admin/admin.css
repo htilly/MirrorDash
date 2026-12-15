@@ -2306,6 +2306,8 @@ header {
 .mirror-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .mirror-slots--full { grid-template-columns: minmax(0, 1fr); }
 .mirror-slot { display: grid; gap: 6px; align-content: start; min-width: 0; min-height: 46px; border-radius: 8px; }
+/* The bottom positions stack upward on the mirror (style.css #bottom_*: the first in the order is lowest), so here too */
+.mirror-slot[data-position^="bottom_"] { display: flex; flex-direction: column-reverse; justify-content: flex-start; }
 .mirror-slot.empty { border: 1px dashed rgba(255, 255, 255, 0.06); }
 .mirror-tile {
     position: relative;
@@ -2361,6 +2363,7 @@ button.mirror-tile-name:focus-visible::after { outline: 2px solid var(--primary)
 .mirror-tile.dragging { opacity: 0.4; }
 .mirror-slot.drop-target { outline: 1px dashed var(--primary); outline-offset: 2px; }
 .mirror-tile.drop-before { box-shadow: 0 -3px 0 var(--primary); }
+.mirror-slot[data-position^="bottom_"] .mirror-tile.drop-before { box-shadow: 0 3px 0 var(--primary); }  /* before it in the order is under it there */
 .mirror-tile.off { background: none; border-color: var(--border-color); color: var(--text-muted); }
 .mirror-tile.missing { background: none; border: 1px dashed rgba(245, 158, 11, 0.5); color: var(--text-secondary); }
 .mirror-tile-note { color: var(--text-muted); font-size: 0.68rem; font-weight: 500; }
