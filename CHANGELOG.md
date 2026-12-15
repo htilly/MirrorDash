@@ -13,6 +13,7 @@ There are two kinds of releases:
 
 - **Move a module to another place on the mirror right in the map**: drag a module in the map on the Modules page to another place, or onto another module to put it just before that one. Each module also has a *Move to* menu, for a phone or the keyboard, and the arrows still change the order within a place.
 - The map on the Modules page fits a phone again: since 0.21.5.post5 a module's switch and arrows stuck out of its tile on a narrow screen. The arrows now go under the *Move to* menu there.
+- **The map on the Modules page shows what the mirror does with each module**: modules that take turns in one place are one stack, with the group's name and how often they switch, and a module shows small marks for a schedule, for being shown in privacy mode and for a size of its own.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
 
 ## [0.21.5-os3] - 2026-12-13
