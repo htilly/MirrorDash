@@ -18,6 +18,8 @@ def test_marks_for_a_schedule_privacy_and_a_size():
         ("fa-expand", "W 40%"),
     ]
     assert badges({"schedule": {"days": [], "from": "", "to": ""}})[0]["text"] == "No days"
+    assert badges({"schedule": {"days": ["fri", "mon", "tue", "wed", "thu"]}})[0]["text"] == "Mon–Fri"
+    assert badges({"schedule": {"days": ["mon", "tue", "wed", "sat", "sun"]}})[0]["text"] == "Mon–Wed, Sat, Sun"
     assert badges({"schedule": "junk", "width_percent": "40"}) == []
 
 
@@ -46,3 +48,26 @@ def test_the_map_draws_a_group_as_a_stack_and_the_marks():
     assert "every 20 s" in stack and "Familj" in stack and "Uno" in stack  # both members, before Clock
     assert '<span class="sr-only">Shown in privacy mode</span>' in html
     assert 'aria-label="Move Uno down"' in html  # the arrows still go by the whole position
+
+
+def test_the_bottom_row_stacks_upward_so_its_arrows_turn_round():
+    """On the mirror the first module at a bottom position is the lowest (style.css #bottom_*): its arrow up
+    moves it later in the order, and it has no arrow down."""
+    from mirrordash_core.admin import templates
+    from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_stacks
+
+    def tile(instance_id, name):
+        return {"id": instance_id, "name": name, "icon": "fa-clock", "enabled": True, "module": "m", "package": None,
+                "disabled_reason": None, "carousel_group": "", "carousel_interval": None, "badges": []}
+
+    def arrow(html, name, direction):
+        i = html.index(f'aria-label="Move {name} {direction}"')
+        return html[i:html.index("<i ", i)]
+    for position, first_up in (("bottom_center", "down"), ("top_left", "up")):
+        html = templates.env.get_template("screen_map.html").render(
+            screen_layout={position: [tile("a", "Skollov"), tile("b", "News")]}, interactive=True)
+        if position.startswith("bottom_"):
+            assert f"direction={first_up}" in arrow(html, "Skollov", "up") and "hidden" not in arrow(html, "Skollov", "up")
+            assert "hidden" in arrow(html, "Skollov", "down") and "hidden" in arrow(html, "News", "up")
+        else:
+            assert "hidden" in arrow(html, "Skollov", "up") and "direction=down" in arrow(html, "Skollov", "down")
