@@ -1,5 +1,6 @@
 """What the screen map (templates/screen_map.html) shows besides a module's name: the marks for its core
-settings that differ from the default, and the carousel groups that take turns in one place."""
+settings that differ from the default, the carousel groups that take turns in one place, and a card wider
+than its column as wide as on the mirror."""
 from mirrordash_core.forms import DAYS
 
 
@@ -55,3 +56,57 @@ def stacks(placed: list[dict]) -> list[dict]:
             groups[group] = {"group": group, "interval": m.get("carousel_interval") or 15, "members": [m]}
             items.append(groups[group])
     return items
+
+
+THIRD = 100 / 3  # a card wider than this share of the screen reaches into the next column
+
+
+def reach(position: str, width: int) -> set[str]:
+    """The other columns of its band a card this wide (percent of the screen) reaches into: from the center
+    both ways, from a side toward the other side."""
+    column = position.rsplit("_", 1)[-1]
+    if width <= THIRD:
+        return set()
+    if column == "center":
+        return {"left", "right"}
+    other = "right" if column == "left" else "left"
+    return {"center", other} if width > 2 * THIRD else {"center"}
+
+
+def band_rows(screen_layout: dict, positions: list[str]) -> list[dict]:
+    """A band of the map as rows, from the edge its positions are pinned to inward: {"cells": [(position,
+    items)], "first"} with each position's stacks (stacks()) up to its next wide card, and {"wide": m,
+    "position", "covers"} for a card wider than its column, across the band at its place in the order.
+    covers names the modules it may lie over on the mirror: those in the columns it reaches when nothing
+    of its own position is between it and the edge."""
+    # ponytail: the map doesn't know how tall a card is, so "may cover" only looks at the order: a wide card
+    # after something of its own position counts as clear, though a tall card next to it can still reach it.
+    split = {}
+    for position in positions:
+        parts, wides = [[]], []
+        for item in stacks(screen_layout.get(position, [])):
+            tile = item.get("tile")
+            if len(positions) > 1 and tile and (tile.get("width_percent") or 0) > THIRD:
+                wides.append(tile)
+                parts.append([])
+            else:
+                parts[-1].append(item)
+        split[position] = (parts, wides)
+
+    def names(position):
+        return [m["name"] for item in split[position][0][0] for m in item.get("members") or [item["tile"]]]
+
+    rows = []
+    for k in range(max(len(wides) for _, wides in split.values()) + 1):
+        cells = [(p, split[p][0][k] if k < len(split[p][0]) else []) for p in positions]
+        if k == 0 or any(items for _, items in cells):
+            rows.append({"cells": cells, "first": k == 0})
+        for position in positions:
+            parts, wides = split[position]
+            if k < len(wides):
+                m = wides[k]
+                at_edge = k == 0 and not parts[0]
+                covers = [name for p in positions if p.rsplit("_", 1)[-1] in reach(position, m["width_percent"])
+                          for name in names(p)] if at_edge else []
+                rows.append({"wide": m, "position": position, "covers": covers})
+    return rows

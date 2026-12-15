@@ -144,6 +144,7 @@ def screen_layout() -> dict[str, list[dict]]:
             "disabled_reason": instance_config.get("disabled_reason"),  # e.g. turned off by an update to a newer Python
             "carousel_group": instance_config.get("carousel_group") or "",
             "carousel_interval": instance_config.get("carousel_interval"),
+            "width_percent": instance_config.get("width_percent") if isinstance(instance_config.get("width_percent"), int) else 0,
             "badges": badges(instance_config),
         })
     return layout
