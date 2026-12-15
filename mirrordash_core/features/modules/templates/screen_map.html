@@ -16,7 +16,7 @@
                 {% for position in positions %}
                     {% set placed = screen_layout.get(position, []) %}
                     {% set where = position.replace('_', ' ') %}
-                    <div class="mirror-slot{% if not placed %} empty{% endif %}" title="{{ where|capitalize }}">
+                    <div class="mirror-slot{% if not placed %} empty{% endif %}" title="{{ where|capitalize }}" data-position="{{ position }}">
                         {% for m in placed %}
                             {% if not m.module %}
                                 <div class="mirror-tile missing">
@@ -32,8 +32,9 @@
                                     {% endif %}
                                 </div>
                             {% elif interactive %}
-                                {# The name is the button; its ::after covers the tile, the switch sits above it #}
-                                <div class="mirror-tile{% if not m.enabled %} off{% endif %}">
+                                {# The name is the button; its ::after covers the tile, the switch sits above it.
+                                   Dragged onto another tile or a position (screen_map_drag.js): the mouse's way to the "Move to" menu #}
+                                <div class="mirror-tile{% if not m.enabled %} off{% endif %}" draggable="true" data-instance="{{ m.id }}">
                                     <span class="mirror-tile-top">
                                         {{ icon(m) }}
                                         <label class="switch">

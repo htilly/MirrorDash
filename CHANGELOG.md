@@ -11,7 +11,7 @@ There are two kinds of releases:
 
 ### App
 
-- **Move a module to another place on the mirror right in the map**: each module in the map on the Modules page has a *Move to* menu. The module goes last in the place you pick, and the arrows still change the order within a place.
+- **Move a module to another place on the mirror right in the map**: drag a module in the map on the Modules page to another place, or onto another module to put it just before that one. Each module also has a *Move to* menu, for a phone or the keyboard, and the arrows still change the order within a place.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
 
 ## [0.21.5-os3] - 2026-12-13
