@@ -2090,6 +2090,36 @@ def test_move_route(client):
         assert client.post(f"{url}?instance_id=nope&direction=up", headers=headers).status_code == 404
 
 
+
+def test_place_instance_moves_it_last_at_the_new_position():
+    from mirrordash_core.features.modules.service import place_instance
+    with patch("mirrordash_core.features.modules.service.load_config", side_effect=lambda: _order_cfg()), \
+         patch("mirrordash_core.features.modules.service.save_config") as save:
+        assert place_instance("x", "top_left") is True
+        saved = save.call_args[0][0]["modules"]
+        assert [k for k, v in saved.items() if isinstance(v, dict) and v.get("position") == "top_left"] == ["a", "b", "d", "x"]
+        assert place_instance("c", "middle_center") is False  # no position is middle_center already
+        with pytest.raises(ValueError):
+            place_instance("a", "nowhere")
+        with pytest.raises(KeyError):
+            place_instance("junk", "top_left")
+    save.assert_called_once()
+
+
+def test_move_route_to_another_position(client):
+    url = "/admin/panels/modules/move"
+    headers = {"X-API-Key": "secret"}
+    with patch("mirrordash_core.features.modules.service.load_config", side_effect=lambda: _order_cfg()), \
+         patch("mirrordash_core.features.modules.service.save_config") as save, \
+         patch("mirrordash_core.features.modules.routes.module_host.reload_modules", new_callable=AsyncMock) as reload:
+        r = client.post(f"{url}?instance_id=a", data={"position": "bottom_right"}, headers=headers)
+        assert r.status_code == 200 and "refreshModules" in r.headers["HX-Trigger-After-Swap"]
+        assert save.call_args[0][0]["modules"]["a"]["position"] == "bottom_right"
+        reload.assert_awaited_once()
+        assert client.post(f"{url}?instance_id=a", data={"position": "top_left"}, headers=headers).status_code == 204
+        assert client.post(f"{url}?instance_id=a", data={"position": "nowhere"}, headers=headers).status_code == 422
+        assert client.post(f"{url}?instance_id=nope", data={"position": "top_left"}, headers=headers).status_code == 404
+
 def test_screen_map_arrows_only_when_interactive_and_not_at_the_ends(client):
     cfg = {"modules": {"mirrordash-clock": {"position": "top_left"},
                        "mirrordash-clock-2": {"module": "mirrordash-clock", "position": "top_left"},
@@ -2114,7 +2144,14 @@ def test_screen_map_arrows_only_when_interactive_and_not_at_the_ends(client):
     assert "hidden" not in arrow(modules_html, "Clock 2", "up") and "hidden" not in arrow(modules_html, "Clock 2", "down")
     assert "hidden" in arrow(modules_html, "Clock 3", "down") and "hidden" not in arrow(modules_html, "Clock 3", "up")
     assert "instance_id=mirrordash-clock-2&direction=up" in arrow(modules_html, "Clock 2", "up")
-    assert "Move Clock 4" not in modules_html  # alone at its position
+    assert "Move Clock 4 up" not in modules_html and "Move Clock 4 down" not in modules_html  # alone at its position
+    # Every tile has the "Move to" menu, its own position chosen; the dashboard's map has none
+    menu = modules_html[modules_html.index('aria-label="Move Clock 4 to"'):]
+    menu = menu[:menu.index("</select>")]
+    assert '<option value="bottom_right" selected>Bottom right</option>' in menu and menu.count("selected") == 1
+    assert '<option value="background" >Background</option>' in menu
+    assert """hx-on::response-error='this.value = "bottom_right"'""" in menu  # a failed move shows where it still is
+    assert "mirror-tile-place" not in dashboard_html
 
 
 def test_a_modules_root_help_reaches_its_settings_header(client):
