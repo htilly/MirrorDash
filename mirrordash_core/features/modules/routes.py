@@ -81,9 +81,8 @@ from mirrordash_core.screen import manager
 logger = logging.getLogger("mirrordash.core.modules")
 router = APIRouter(prefix="/admin")
 MODULES_CSS = Path(__file__).parents[2] / "static" / "modules.css"  # the cards' own styles, in the preview too
-
-
 templates.env.globals["screen_rows"] = band_rows  # the screen map: carousels as stacks, wide cards across
+
 
 @router.get("/panels/modules", dependencies=[Depends(require_api_key)])
 async def get_panel_modules(request: Request):
