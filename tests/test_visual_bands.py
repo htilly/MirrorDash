@@ -1,5 +1,5 @@
-"""A card wider than a third of the screen gets a row of its own across its band, and the other columns move
-out of its way (static/js/kiosk/bands.js), in WebKit as the mirror's screen runs. Left out of the default run
+"""A card so wide that it would lie over the cards beside it gets past them, or they past it
+(static/js/kiosk/bands.js), in WebKit as the mirror's screen runs. Left out of the default run
 like test_visual_card_size.py. Run: uv run pytest tests/test_visual_bands.py"""
 import pytest
 from test_visual_card_size import _mirror_page
@@ -19,7 +19,7 @@ def _box(page, name):
 
 def test_a_full_width_card_keeps_the_bottom_edge_and_the_corner_goes_above_it(page):
     send = _mirror_page(page)
-    send(_card("hours", "bottom_left", 0, 150))
+    send({**_card("hours", "bottom_left", 0, 150), "html": "<div style='height: 150px; width: 900px'>h</div>"})  # fills its column
     send(_card("news", "bottom_center", 0, 80, width=100))
     send(_card("skollov", "bottom_center", 1, 200))
     page.wait_for_timeout(800)  # the cards drawn, then a frame for bands.js
@@ -29,15 +29,17 @@ def test_a_full_width_card_keeps_the_bottom_edge_and_the_corner_goes_above_it(pa
     assert hours["bottom"] == pytest.approx(skollov["bottom"], abs=1)  # both start the row beyond it
 
 
-def test_pushed_up_it_goes_beyond_the_tallest_column_and_back_when_narrow(page):
+def test_second_it_goes_beyond_the_first_card_of_every_column_and_back_when_narrow(page):
     send = _mirror_page(page)
     send(_card("hours", "bottom_left", 0, 250))
     send(_card("skollov", "bottom_center", 0, 100))
     send(_card("news", "bottom_center", 1, 80, width=100))
+    send(_card("waste", "bottom_left", 1, 40))
     page.wait_for_timeout(800)
     news, hours, skollov = _box(page, "news"), _box(page, "hours"), _box(page, "skollov")
     assert hours["bottom"] == pytest.approx(660, abs=1) and skollov["bottom"] == pytest.approx(660, abs=1)
     assert news["bottom"] == pytest.approx(hours["top"] - GAP, abs=1)  # beyond the taller corner, not just Skollov
+    assert _box(page, "waste")["bottom"] == pytest.approx(news["top"] - GAP, abs=1)  # second in its corner: beyond the news
 
     send(_card("news", "bottom_center", 1, 80, width=30))  # a third or less: no row of its own, no margins
     page.wait_for_timeout(800)
@@ -46,8 +48,8 @@ def test_pushed_up_it_goes_beyond_the_tallest_column_and_back_when_narrow(page):
 
 
 def test_a_card_a_little_over_a_third_that_reaches_no_other_column_moves_nothing(page):
-    """Width is a cap: the weather at 35 % in the top right is narrower than that, so the clock and the
-    calendar in the top left stay at the top (0.21.5.post8 pushed them down under it)."""
+    """The weather at 35 % in the top right lies over no card, so the clock and the
+    calendar in the top left stay at the top."""
     send = _mirror_page(page)
     send(_card("clock", "top_left", 0, 100))
     send({**_card("weather", "top_right", 0, 350, width=35), "html": "<div style='height: 350px; width: 300px'>w</div>"})
