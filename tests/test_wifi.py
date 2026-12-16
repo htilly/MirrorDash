@@ -1,3 +1,4 @@
+import sys
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -338,6 +339,11 @@ def test_hotspot_dns_answers_every_name_with_the_mirror():
     assert "echo 'address=/#/10.42.0.1' > /etc/NetworkManager/dnsmasq-shared.d/mirrordash-captive.conf" in script
 
 
+# The image's script is for Linux: macOS's tr refuses random bytes, its install can't read /dev/stdin and its dd
+# has no nofollow. CI runs these on every pull request.
+linux_tools = pytest.mark.skipif(sys.platform == "darwin", reason="the Wi-Fi script needs Linux's tr, install and dd")
+
+
 def run_wifi_check(tmp_path, saved_password=None, *args, online=False, hotspot=False, saved_wifi=False, phone=False,
                    traffic=True, chip=True, chip_comes_back=False, hung=False):
     """Run the real mirrordash-wifi-check.sh (from configure_image.sh) offline, against a fake nmcli
@@ -412,6 +418,7 @@ exit 0""",
     return (psk.read_text() if psk.exists() else None), log.read_text().splitlines()
 
 
+@linux_tools
 def test_first_hotspot_gets_its_own_password(tmp_path):
     import re
     password, calls = run_wifi_check(tmp_path)
@@ -427,6 +434,7 @@ def test_hotspot_keeps_its_password_across_starts(tmp_path):
     assert calls[-1] == "connection up MirrorDash-Setup"
 
 
+@linux_tools
 def test_hotspot_from_an_old_image_replaces_the_shared_password(tmp_path):
     password, calls = run_wifi_check(tmp_path, saved_password="mirrordash")
     assert password != "mirrordash" and len(password) == 10
@@ -607,6 +615,7 @@ def test_a_wifi_chip_that_didnt_start_is_started_again(tmp_path):
     assert not any(c.startswith("systemctl") for c in calls)
 
 
+@linux_tools
 def test_a_wifi_chip_that_stays_dead_restarts_the_mirror_at_most_once_an_hour(tmp_path):
     _, calls = run_wifi_check(tmp_path / "a", "k7mxp2qrtw", "--watch", chip=False)
     assert calls[-1] == "systemctl reboot"
@@ -631,6 +640,7 @@ def test_a_working_wifi_chip_is_left_alone(tmp_path):
 
 
 
+@linux_tools
 def test_root_reads_nothing_through_pi_s_files(tmp_path):
     """wifi-check runs as root, its files lie in pi's folders: a link pi put there is never read or written
     through, and what the restart time holds is never run (bash runs a command inside arithmetic)."""
