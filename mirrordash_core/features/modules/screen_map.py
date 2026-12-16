@@ -1,21 +1,16 @@
 """What the screen map (templates/screen_map.html) shows besides a module's name: the marks for its core
 settings that differ from the default, the carousel groups that take turns in one place, and a card wider
 than its column as wide as on the mirror."""
+from itertools import groupby, zip_longest
+
 from mirrordash_core.forms import DAYS
 
 
 def day_ranges(days: list) -> str:
     """The days in the week's order, three or more in a row as a range: "Mon–Fri", "Mon–Wed, Sat, Sun"."""
-    runs = []
-    for i, day in enumerate(DAYS):
-        if day not in days:
-            continue
-        if runs and runs[-1][-1] == i - 1:
-            runs[-1].append(i)
-        else:
-            runs.append([i])
-    names = [[DAYS[i].capitalize() for i in run] for run in runs]
-    return ", ".join(f"{run[0]}–{run[-1]}" if len(run) >= 3 else ", ".join(run) for run in names)
+    chosen = [i for i, day in enumerate(DAYS) if day in days]
+    runs = [[DAYS[i].capitalize() for _, i in run] for _, run in groupby(enumerate(chosen), lambda n_i: n_i[1] - n_i[0])]
+    return ", ".join(f"{run[0]}–{run[-1]}" if len(run) >= 3 else ", ".join(run) for run in runs)
 
 
 def badges(instance_config: dict) -> list[dict]:
@@ -58,41 +53,27 @@ def stacks(placed: list[dict]) -> list[dict]:
     return items
 
 
-# A card with a Width over this share of the screen gets a row of its own across its band in the map.
-# ponytail: Width is a cap, and the mirror (bands.js) measures whether a card really lies across another
-# column; the map can't, so it guesses from the setting: half the screen reaches past a neighbour's third
-# for sure, while a card a little over a third wide (35 %) is usually narrower than its cap.
+# ponytail: the mirror (bands.js) measures whether a card lies over another; the map can't, so it goes by the
+# Width setting: a little over a third rarely reaches a neighbour's card, half the screen does.
 WIDE = 50
 
 
 def band_rows(screen_layout: dict, positions: list[str]) -> list[dict]:
-    """A band of the map as rows, from the edge its positions are pinned to inward, as the mirror lays it
-    out (static/js/kiosk/bands.js): {"cells": [(position, items)], "first"} with each position's stacks
-    (stacks()) up to its next wide card, and {"wide": m, "position"} for a card at least WIDE percent of the
-    screen, across the band at its place in the order. A wide card that comes first in its position keeps
-    the edge: the other positions start beyond it."""
-    split = {}
-    for position in positions:
-        parts, wides = [[]], []
-        for item in stacks(screen_layout.get(position, [])):
-            tile = item.get("tile")
-            if len(positions) > 1 and tile and (tile.get("width_percent") or 0) >= WIDE:
-                wides.append(tile)
-                parts.append([])
-            else:
-                parts[-1].append(item)
-        lead = 0
-        while lead < len(wides) and not parts[lead]:
-            lead += 1
-        split[position] = (parts, wides, lead)
-    max_lead = max(lead for _, _, lead in split.values())
+    """A band of the map as rows, from its edge inward: {"cells": {position: its items (stacks())}}, and
+    {"wide": m, "position"} for a wide card, across the band. A wide card goes by its place in its own position:
+    it comes before the items at the same place in the others, as on the mirror (static/js/kiosk/bands.js)."""
+    def is_wide(item):
+        return len(positions) > 1 and ((item or {}).get("tile") or {}).get("width_percent", 0) >= WIDE
 
-    rows = []
-    for r in range(max(len(parts) + max_lead - lead for parts, _, lead in split.values())):
-        at = {p: r - (max_lead - lead) for p, (_, _, lead) in split.items()}
-        cells = [(p, split[p][0][at[p]] if 0 <= at[p] < len(split[p][0]) else []) for p in positions]
-        first = not any("cells" in row for row in rows)
-        if any(items for _, items in cells) or (first and r == max_lead):  # an empty band still has its slots
-            rows.append({"cells": cells, "first": first})
-        rows += [{"wide": split[p][1][at[p]], "position": p} for p in positions if 0 <= at[p] < len(split[p][1])]
-    return rows
+    rows = [{"cells": {p: [] for p in positions}}]
+    for items in zip_longest(*(stacks(screen_layout.get(p, [])) for p in positions)):
+        wides = [{"wide": item["tile"], "position": p} for p, item in zip(positions, items, strict=True) if is_wide(item)]
+        if wides:
+            wides.sort(key=lambda row: -row["wide"]["width_percent"])
+            rows += [*wides, {"cells": {p: [] for p in positions}}]
+        for p, item in zip(positions, items, strict=True):
+            if item and not is_wide(item):
+                rows[-1]["cells"][p].append(item)
+    # A row of cells with nothing in it goes, but an empty band keeps one: the places to drop a module
+    filled = [row for row in rows if "wide" in row or any(row["cells"].values())]
+    return filled if any("cells" in row for row in filled) else [*filled, rows[-1]]

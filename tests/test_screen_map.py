@@ -1,6 +1,20 @@
 """The screen map's marks and carousel stacks (features/modules/screen_map.py)."""
-from mirrordash_core.features.modules.screen_map import badges, stacks
+from mirrordash_core.admin import templates
+from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_rows
+from mirrordash_core.features.modules.screen_map import badges, band_rows, stacks
 from mirrordash_core.forms import DAYS
+
+BOTTOM = ["bottom_left", "bottom_center", "bottom_right"]
+
+
+def _tile(name, **settings):
+    return {"id": name.lower(), "name": name, "icon": "fa-clock", "enabled": True, "module": "m", "package": None,
+            "disabled_reason": None, "carousel_group": "", "carousel_interval": None, "width_percent": 0,
+            "badges": badges(settings), **settings}
+
+
+def _map(layout):
+    return templates.env.get_template("screen_map.html").render(screen_layout=layout, interactive=True)
 
 
 def test_no_marks_for_settings_at_their_default():
@@ -34,16 +48,8 @@ def test_a_carousel_group_is_one_stack_where_its_first_member_is():
 
 
 def test_the_map_draws_a_group_as_a_stack_and_the_marks():
-    from mirrordash_core.admin import templates
-    from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_rows
-
-    def tile(instance_id, name, **more):
-        return {"id": instance_id, "name": name, "icon": "fa-clock", "enabled": True, "module": "m", "package": None,
-                "disabled_reason": None, "carousel_group": "", "carousel_interval": None,
-                "badges": badges(more), **{k: v for k, v in more.items() if k.startswith("carousel")}}
-    layout = {"top_left": [tile("a", "Familj", carousel_group="cal", carousel_interval=20),
-                           tile("b", "Clock", show_in_privacy=True), tile("c", "Uno", carousel_group="cal")]}
-    html = templates.env.get_template("screen_map.html").render(screen_layout=layout, interactive=True)
+    html = _map({"top_left": [_tile("Familj", carousel_group="cal", carousel_interval=20),
+                              _tile("Clock", show_in_privacy=True), _tile("Uno", carousel_group="cal")]})
     stack = html[html.index('<div class="mirror-stack">'):html.index('aria-label="Clock on the mirror"')]
     assert "every 20 s" in stack and "Familj" in stack and "Uno" in stack  # both members, before Clock
     assert '<span class="sr-only">Shown in privacy mode</span>' in html
@@ -53,60 +59,29 @@ def test_the_map_draws_a_group_as_a_stack_and_the_marks():
 def test_the_bottom_row_stacks_upward_so_its_arrows_turn_round():
     """On the mirror the first module at a bottom position is the lowest (style.css #bottom_*): its arrow up
     moves it later in the order, and it has no arrow down."""
-    from mirrordash_core.admin import templates
-    from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_rows
-
-    def tile(instance_id, name):
-        return {"id": instance_id, "name": name, "icon": "fa-clock", "enabled": True, "module": "m", "package": None,
-                "disabled_reason": None, "carousel_group": "", "carousel_interval": None, "badges": []}
-
-    def arrow(html, name, direction):
-        i = html.index(f'aria-label="Move {name} {direction}"')
+    def arrow(html, direction):
+        i = html.index(f'aria-label="Move Skollov {direction}"')
         return html[i:html.index("<i ", i)]
-    for position, first_up in (("bottom_center", "down"), ("top_left", "up")):
-        html = templates.env.get_template("screen_map.html").render(
-            screen_layout={position: [tile("a", "Skollov"), tile("b", "News")]}, interactive=True)
-        if position.startswith("bottom_"):
-            assert f"direction={first_up}" in arrow(html, "Skollov", "up") and "hidden" not in arrow(html, "Skollov", "up")
-            assert "hidden" in arrow(html, "Skollov", "down") and "hidden" in arrow(html, "News", "up")
-        else:
-            assert "hidden" in arrow(html, "Skollov", "up") and "direction=down" in arrow(html, "Skollov", "down")
+    bottom, top = (_map({position: [_tile("Skollov"), _tile("News")]}) for position in ("bottom_center", "top_left"))
+    assert "direction=down" in arrow(bottom, "up") and "hidden" not in arrow(bottom, "up") and "hidden" in arrow(bottom, "down")
+    assert "direction=down" in arrow(top, "down") and "hidden" not in arrow(top, "down") and "hidden" in arrow(top, "up")
 
 
-def test_a_card_wider_than_its_column_goes_across_the_band_at_its_place():
-    """As the mirror lays it out (bands.js): News 100% wide, first at bottom center, keeps the bottom edge and
-    Opening Hours goes above it. Pushed up past Skollov, News gets its own row beyond both."""
-    from mirrordash_core.features.modules.screen_map import band_rows
-
-    def m(name, width=0):
-        return {"id": name, "name": name, "width_percent": width, "carousel_group": ""}
-
-    def names(rows):
-        return [r["wide"]["name"] if "wide" in r else [[i["tile"]["name"] for i in items] for _, items in r["cells"]]
-                for r in rows]
-    bottom = ["bottom_left", "bottom_center", "bottom_right"]
-    hours, skollov, news = m("Opening Hours"), m("Skollov"), m("News", 100)
-
-    rows = band_rows({"bottom_left": [hours], "bottom_center": [news, skollov]}, bottom)
-    assert names(rows) == ["News", [["Opening Hours"], ["Skollov"], []]] and rows[1]["first"]
-
-    rows = band_rows({"bottom_left": [hours], "bottom_center": [skollov, news]}, bottom)
-    assert names(rows) == [[["Opening Hours"], ["Skollov"], []], "News"]
-
-    # Only a wide card: its slots are still there, beyond it; a little over a third (35 %, a cap the card rarely fills) stays in its column
-    assert names(band_rows({"bottom_center": [news]}, bottom)) == ["News", [[], [], []]]
-    assert len(band_rows({"top_left": [m("A", 35)]}, ["top_left", "top_center", "top_right"])) == 1
+def test_a_wide_card_goes_across_the_band_at_its_place():
+    """As the mirror lays it out (bands.js): first in its position, News keeps the edge and the others go beyond
+    it; second, it goes beyond the first card of every position and before their second."""
+    def rows(**layout):
+        return [row["wide"]["name"] if "wide" in row else [[i["tile"]["name"] for i in items] for items in row["cells"].values()]
+                for row in band_rows({f"bottom_{column}": tiles for column, tiles in layout.items()}, BOTTOM)]
+    hours, waste, skollov, news = _tile("Hours"), _tile("Waste"), _tile("Skollov"), _tile("News", width_percent=100)
+    assert rows(left=[hours, waste], center=[news, skollov]) == ["News", [["Hours", "Waste"], ["Skollov"], []]]
+    assert rows(left=[hours, waste], center=[skollov, news]) == [[["Hours"], ["Skollov"], []], "News", [["Waste"], [], []]]
+    assert rows(center=[news]) == ["News", [[], [], []]]  # the places to drop a module are still there
+    assert rows() == [[[], [], []]]
+    assert rows(left=[_tile("Weather", width_percent=35)]) == [[["Weather"], [], []]]  # a little over a third: in its column
 
 
 def test_the_map_draws_a_wide_card_as_wide_as_on_the_mirror():
-    from mirrordash_core.admin import templates
-    from mirrordash_core.features.modules import routes  # noqa: F401  registers screen_rows
-
-    def tile(instance_id, name, width=0):
-        return {"id": instance_id, "name": name, "icon": "fa-clock", "enabled": True, "module": "m", "package": None,
-                "disabled_reason": None, "carousel_group": "", "carousel_interval": None, "badges": [],
-                "width_percent": width}
-    html = templates.env.get_template("screen_map.html").render(
-        screen_layout={"bottom_left": [tile("o", "Opening Hours")], "bottom_center": [tile("n", "News", 100)]},
-        interactive=True)
-    assert 'mirror-slot--wide" data-position="bottom_center"' in html and "width: 100%" in html
+    html = _map({"bottom_left": [_tile("Hours")], "bottom_center": [_tile("News", width_percent=100)]})
+    wide = 'style="width: 100%; justify-self: center"'
+    assert html.index("Hours settings") < html.index(wide) < html.index("News settings")  # drawn upward: Hours above News
