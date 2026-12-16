@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from mirrordash_core import notifications
+from mirrordash_core import github_token, notifications
 from mirrordash_core.config import get_module_dir, load_config, save_config, version_key
 from mirrordash_core.features.modules import guard, trial
 from mirrordash_core.features.modules.client import module_host
@@ -30,7 +30,6 @@ from mirrordash_core.features.modules.screen_map import badges
 from mirrordash_core.features.modules.site_folders import site_links, site_paths
 from mirrordash_core.fetch import REMOTE_JSON_TTL, answered_at, fetch_json_cached
 from mirrordash_core.forms import POSITIONS
-from mirrordash_core.github_token import github_headers
 from mirrordash_core.host import run_in_background, run_restart
 from mirrordash_core.venv import get_venv_paths, uv_pip, venv_distributions
 
@@ -218,9 +217,9 @@ async def _pinned_to_latest_release(package_name: str) -> str:
     def latest_release_tag():
         url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
         request = urllib.request.Request(
-            url, headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json", **github_headers(url)},
+            url, headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json"},
         )
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with github_token.urlopen(request, timeout=10) as response:
             return json.loads(response.read().decode("utf-8")).get("tag_name")
 
     try:

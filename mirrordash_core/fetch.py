@@ -7,6 +7,8 @@ import time
 import urllib.error
 import urllib.request
 
+from mirrordash_core import github_token  # fork: the owner's token, if any
+
 logger = logging.getLogger("mirrordash.core.fetch")
 
 
@@ -42,11 +44,8 @@ async def fetch_json_cached(url: str, headers: dict | None = None, max_age: floa
         return hit[1]
 
     def _get():
-        from mirrordash_core.github_token import (
-            github_headers,  # fork: the owner's token, if any
-        )
-        req = urllib.request.Request(url, headers={"User-Agent": "MirrorDash/1.0", **(headers or {}), **github_headers(url)})
-        with urllib.request.urlopen(req, timeout=3) as resp:
+        req = urllib.request.Request(url, headers={"User-Agent": "MirrorDash/1.0", **(headers or {})})
+        with github_token.urlopen(req, timeout=3) as resp:
             return json.loads(resp.read().decode("utf-8"))
 
     _rate_limit_resets.pop(url, None)

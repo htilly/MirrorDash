@@ -64,7 +64,8 @@ owner's: 5000 an hour. A fine-grained token with public repositories, read-only,
 
 - It is checked with GitHub (`/rate_limit`) before it is saved, and the card shows what is left this hour.
 - It is sent only to `https://api.github.com/` (`github_token.py`: `fetch_json_cached`, the module
-  install's release lookup and the module search); never to a download or any other host.
+  install's release lookup and the module search); never to a download or any other host, nor along a redirect.
+- An expired or withdrawn token (GitHub answers 401) is left out and the request made again without it.
 - It is a secret in the config: a backup without a password leaves it out (`secret_settings.py`).
 
 ## Releasing the fork
