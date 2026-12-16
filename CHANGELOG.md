@@ -17,6 +17,7 @@ There are two kinds of releases:
 - **A wide module no longer lies over the others**: at the top and the bottom of the mirror, a module so wide that it reaches one in another column goes past it, or the other way round. Its place in the order decides: first, a full-width news card keeps the bottom edge and the corners go above it; moved up one step, it goes above the first module of every corner. The map on the Modules page shows it the same way, as wide as on the mirror.
 - Modules that take turns at the bottom or top center stay in the middle when a full-width module is there too; they moved to the left edge.
 - **The MQTT card shows whether the mirror is online, and can test it**: the status updates by itself while the card is open, and *Test Connection* sends a message through the broker and back and says how long it took, or what is wrong.
+- The Dashboard no longer says *Not connected* when the mirror is on Wi-Fi: it asked for a new search for networks first, which often took too long.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
 
 ## [0.21.5-os3] - 2026-12-13
