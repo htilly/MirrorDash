@@ -64,6 +64,13 @@ def no_clock_download():
 
 
 @pytest.fixture(autouse=True)
+def no_hotspot():
+    """Every request asks nmcli whether the setup hotspot is on: a call the tests that count programs don't expect."""
+    with patch("mirrordash_core.features.wifi.routes.is_wifi_hotspot_active", new=AsyncMock(return_value=False)):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def clear_config_cache():
     """Invalidate the in-memory config cache before each test to prevent test pollution."""
     from mirrordash_core.config import invalidate_config_cache
