@@ -216,6 +216,7 @@ function showModuleHtml(data) {
     card.style.setProperty('--md-card-max-width', share(data.width_percent, '--md-usable-width'));
     card.style.setProperty('--md-card-max-height', share(data.height_percent, '--md-usable-height'));
     card.toggleAttribute('data-fixed-width', data.width_percent > 0);
+    card.dataset.widthPercent = data.width_percent || 0;  // bands.js: wider than a third gets a row of its own
     // Auto width with a module's preferred width (rem, from its schema; the core checked it): that wide
     card.toggleAttribute('data-preferred-width', typeof data.preferred_width === 'string');
     card.style.setProperty('--md-preferred-width', data.preferred_width || '');

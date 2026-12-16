@@ -26,8 +26,10 @@ from mirrordash_core.features.modules.module_requirements import folder_problem
 from mirrordash_core.features.modules.package_names import package_key
 from mirrordash_core.features.modules.releases import candidate_release
 from mirrordash_core.features.modules.schema import get_module_schema
+from mirrordash_core.features.modules.screen_map import badges
 from mirrordash_core.features.modules.site_folders import site_links, site_paths
 from mirrordash_core.fetch import REMOTE_JSON_TTL, answered_at, fetch_json_cached
+from mirrordash_core.forms import POSITIONS
 from mirrordash_core.github_token import github_headers
 from mirrordash_core.host import run_in_background, run_restart
 from mirrordash_core.venv import get_venv_paths, uv_pip, venv_distributions
@@ -140,6 +142,10 @@ def screen_layout() -> dict[str, list[dict]]:
             "module": ep.name if ep else None,
             "package": ep.dist.name if ep and ep.dist else None,
             "disabled_reason": instance_config.get("disabled_reason"),  # e.g. turned off by an update to a newer Python
+            "carousel_group": instance_config.get("carousel_group") or "",
+            "carousel_interval": instance_config.get("carousel_interval"),
+            "width_percent": instance_config.get("width_percent") if isinstance(instance_config.get("width_percent"), int) else 0,
+            "badges": badges(instance_config),
         })
     return layout
 
@@ -167,6 +173,32 @@ def move_instance(instance_id: str, direction: int) -> bool:
     save_config(config)
     return True
 
+
+def place_instance(instance_id: str, position: str, before: str | None = None) -> bool:
+    """Move an instance to a screen position: just before the instance `before` when that one is there (a drop
+    on its tile), else last there (the order of `modules` is the stacking order). False when nothing changes.
+    KeyError if unknown, ValueError for a position that does not exist."""
+    if position not in POSITIONS:
+        raise ValueError(position)
+    config = load_config()
+    modules = config.get("modules", {})
+    if not isinstance(modules.get(instance_id), dict):
+        raise KeyError(instance_id)
+    old_position = modules[instance_id].get("position", "middle_center")
+    if (before is None or before == instance_id) and old_position == position:
+        return False
+    rest = [key for key in modules if key != instance_id]
+    target = modules.get(before)
+    there = isinstance(target, dict) and target.get("position", "middle_center") == position
+    at = rest.index(before) if there else len(rest)
+    order = [*rest[:at], instance_id, *rest[at:]]
+    def here(keys):  # the order within the position, which is all a drop can change there
+        return [key for key in keys if isinstance(modules[key], dict) and modules[key].get("position", "middle_center") == position]
+    if old_position == position and here(order) == here(modules):
+        return False
+    config["modules"] = {key: {**modules[key], "position": position} if key == instance_id else modules[key] for key in order}
+    save_config(config)
+    return True
 
 def check_package_name(package_name: str, allow_git: bool = True) -> None:
     """Trust boundary: a PyPI-safe name, a local path or a GitHub git+https URL, never `..`, and never

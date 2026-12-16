@@ -11,9 +11,13 @@ There are two kinds of releases:
 
 ### App
 
-- **A Raspberry Pi camera** wakes the screen like a motion sensor and recognises the people you add, under *Hardware → Camera*. Modules can show something for whoever stands in front of the mirror, and Home Assistant gets a *Person* sensor. No picture is saved or leaves the mirror, and the camera is off in privacy mode. Needs the next OS image; face recognition needs a Pi 4 or 5.
-
+- **Move a module to another place on the mirror right in the map**: drag a module in the map on the Modules page to another place, or onto another module to put it just before that one. Each module also has a *Move to* menu, for a phone or the keyboard, and the arrows still change the order within a place.
+- The map on the Modules page fits a phone again: since 0.21.5.post5 a module's switch and arrows stuck out of its tile on a narrow screen. The arrows now go under the *Move to* menu there.
+- **The map on the Modules page shows what the mirror does with each module**: modules that take turns in one place are one stack, with the group's name and how often they switch, and a module shows small marks for a schedule, for being shown in privacy mode and for a size of its own.
+- The map on the Modules page shows the bottom row the way the mirror does: there the first module is the lowest, and the arrows move a module the way they point. A schedule's weekdays read *Mon–Fri*.
+- **A wide module no longer lies over the others**: a module so wide that it reaches across a module in another column gets a row of its own across the top or bottom of the mirror, and the modules in the other columns move out of its way. A module that only has a *Width* a little over a third, such as a weather card at 35 %, stays where it was. A full-width news card at the bottom no longer covers the opening hours in the corner: if it comes first, it keeps the bottom edge and the corner goes above it; moved up the order, it goes above everything below it. The map on the Modules page shows it the same way, as wide as on the mirror.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
+- **A Raspberry Pi camera** wakes the screen like a motion sensor and recognises the people you add, under *Hardware → Camera*. Modules can show something for whoever stands in front of the mirror, and Home Assistant gets a *Person* sensor. No picture is saved or leaves the mirror, and the camera is off in privacy mode. Needs the next OS image; face recognition needs a Pi 4 or 5.
 
 ### OS image
 
