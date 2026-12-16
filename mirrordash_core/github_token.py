@@ -1,12 +1,11 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The owner's GitHub token, sent with the mirror's requests to GitHub's API (fork only, FORK.md).
+"""The owner's GitHub token (Settings → GitHub; fork only, FORK.md), sent with the mirror's requests to GitHub's API and nowhere else.
 
 Without one, GitHub allows 60 requests an hour per public IP address, shared by everything on the home
-network: installing a module from GitHub, the update checks for the modules, the app and the OS, and
-the community module list. With one, 5000 an hour, the account's own. A token with no permissions (a
-fine-grained token, public repositories, read-only) is enough: every repository asked is public.
+network; with one 5000, the account's own. A token without permissions is enough: everything asked is public."""
 
-It is a secret in the config (backup/secret_settings.py) and only ever sent to api.github.com."""
+import urllib.error
+import urllib.request
 
 from mirrordash_core.config import load_config
 
@@ -14,13 +13,18 @@ API_HOST = "https://api.github.com/"
 
 
 def github_token() -> str:
-    token = load_config().get("github", {}).get("token")
-    return token if isinstance(token, str) else ""
+    return load_config().get("github", {}).get("token", "")
 
 
-def github_headers(url: str) -> dict:
-    """{"Authorization": "Bearer <token>"} for a request to GitHub's API when a token is saved, else {}:
-    never for any other host."""
-    if not url.startswith(API_HOST) or not (token := github_token()):
-        return {}
-    return {"Authorization": f"Bearer {token}"}
+def urlopen(request: urllib.request.Request, timeout: float):
+    """urllib's urlopen, with the token on a request to GitHub's API. GitHub answers an expired or withdrawn
+    token with 401, also for what is public: then it is asked again without, so the updates keep coming."""
+    if request.full_url.startswith(API_HOST) and (token := github_token()):
+        request.add_unredirected_header("Authorization", f"Bearer {token}")  # never follows a redirect elsewhere
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            if e.code != 401:
+                raise
+            request.remove_header("Authorization")
+    return urllib.request.urlopen(request, timeout=timeout)

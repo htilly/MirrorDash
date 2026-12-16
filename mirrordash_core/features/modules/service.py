@@ -13,7 +13,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-from mirrordash_core import notifications
+from mirrordash_core import github_token, notifications
 from mirrordash_core.config import get_module_dir, load_config, save_config, version_key
 from mirrordash_core.features.modules import guard, trial
 from mirrordash_core.features.modules.client import module_host
@@ -26,11 +26,15 @@ from mirrordash_core.features.modules.module_requirements import folder_problem
 from mirrordash_core.features.modules.package_names import package_key
 from mirrordash_core.features.modules.releases import candidate_release
 from mirrordash_core.features.modules.schema import get_module_schema
-from mirrordash_core.features.modules.screen_map import badges
+from mirrordash_core.features.modules.screen_map import (
+    badges,
+    band_of,
+    band_rows,
+    step_past,
+)
 from mirrordash_core.features.modules.site_folders import site_links, site_paths
 from mirrordash_core.fetch import REMOTE_JSON_TTL, answered_at, fetch_json_cached
 from mirrordash_core.forms import POSITIONS
-from mirrordash_core.github_token import github_headers
 from mirrordash_core.host import run_in_background, run_restart
 from mirrordash_core.venv import get_venv_paths, uv_pip, venv_distributions
 
@@ -128,7 +132,7 @@ def screen_layout() -> dict[str, list[dict]]:
     too, and so does an instance whose module is no longer installed (module is None)."""
     eps = module_entry_points()
     layout = {}
-    for instance_id, instance_config in load_config().get("modules", {}).items():
+    for order, (instance_id, instance_config) in enumerate(load_config().get("modules", {}).items()):
         if not isinstance(instance_config, dict):
             continue
         ep = find_entry_point(instance_config.get("module", instance_id), eps)
@@ -136,6 +140,7 @@ def screen_layout() -> dict[str, list[dict]]:
         name = instance_title(instance_id, instance_config, schema)
         layout.setdefault(instance_config.get("position", "middle_center"), []).append({
             "id": instance_id,
+            "order": order,
             "name": name,
             "icon": module_icon(ep.name if ep else instance_id, schema),
             "enabled": instance_config.get("enabled", True),
@@ -151,54 +156,41 @@ def screen_layout() -> dict[str, list[dict]]:
 
 
 def move_instance(instance_id: str, direction: int) -> bool:
-    """Move an instance one place up (-1) or down (+1) among those at its screen position: the order of
-    `modules` is the stacking order. False when it is already first or last there. KeyError if unknown."""
-    config = load_config()
-    modules = config.get("modules", {})
-    if not isinstance(modules.get(instance_id), dict):
+    """Move an instance one step up (-1) or down (+1) in the order of its band of the screen: past the next one at its
+    position, or past a wide card or a whole row (screen_map.py step_past). False when it is already first or last
+    there. KeyError if unknown."""
+    instance = load_config().get("modules", {}).get(instance_id)
+    if not isinstance(instance, dict):
         raise KeyError(instance_id)
-
-    def position(key):
-        return modules[key].get("position", "middle_center")
-
-    same = [key for key, value in modules.items() if isinstance(value, dict) and position(key) == position(instance_id)]
-    target = same.index(instance_id) + direction
-    if not 0 <= target < len(same):
-        return False
-    here = same.index(instance_id)
-    same[here], same[target] = same[target], same[here]
-    # The instances of this position take the places the position held, in the new order
-    queue = iter(same)
-    config["modules"] = {(key := next(queue) if k in same else k): modules[key] for k in modules}
-    save_config(config)
-    return True
+    position = instance.get("position", "middle_center")
+    past = step_past(band_rows(screen_layout(), band_of(position)), instance_id, direction)
+    return past is not None and place_instance(instance_id, position, **{"before" if direction < 0 else "after": past})
 
 
-def place_instance(instance_id: str, position: str, before: str | None = None) -> bool:
-    """Move an instance to a screen position: just before the instance `before` when that one is there (a drop
-    on its tile), else last there (the order of `modules` is the stacking order). False when nothing changes.
-    KeyError if unknown, ValueError for a position that does not exist."""
+def place_instance(instance_id: str, position: str, before: str | None = None, after: str | None = None) -> bool:
+    """Move an instance to a screen position: in the order just before or after another instance, wherever that one is,
+    else last. False when nothing changes. KeyError if unknown, ValueError for a position that does not exist."""
     if position not in POSITIONS:
         raise ValueError(position)
     config = load_config()
     modules = config.get("modules", {})
     if not isinstance(modules.get(instance_id), dict):
         raise KeyError(instance_id)
-    old_position = modules[instance_id].get("position", "middle_center")
-    if (before is None or before == instance_id) and old_position == position:
+
+    def band(of: dict) -> list[tuple]:
+        return [(key, at) for key, value in of.items() if isinstance(value, dict)
+                and (at := value.get("position", "middle_center")) in band_of(position)]
+    beside = before or after
+    order = [key for key in modules if key != instance_id or key == beside]
+    if beside != instance_id:
+        order.insert(order.index(beside) + (not before) if beside in order else len(order), instance_id)
+    placed = {key: modules[key] for key in order} | {instance_id: {**modules[instance_id], "position": position}}
+    if band(placed) == band(modules):
         return False
-    rest = [key for key in modules if key != instance_id]
-    target = modules.get(before)
-    there = isinstance(target, dict) and target.get("position", "middle_center") == position
-    at = rest.index(before) if there else len(rest)
-    order = [*rest[:at], instance_id, *rest[at:]]
-    def here(keys):  # the order within the position, which is all a drop can change there
-        return [key for key in keys if isinstance(modules[key], dict) and modules[key].get("position", "middle_center") == position]
-    if old_position == position and here(order) == here(modules):
-        return False
-    config["modules"] = {key: {**modules[key], "position": position} if key == instance_id else modules[key] for key in order}
+    config["modules"] = placed
     save_config(config)
     return True
+
 
 def check_package_name(package_name: str, allow_git: bool = True) -> None:
     """Trust boundary: a PyPI-safe name, a local path or a GitHub git+https URL, never `..`, and never
@@ -222,9 +214,9 @@ async def _pinned_to_latest_release(package_name: str) -> str:
     def latest_release_tag():
         url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
         request = urllib.request.Request(
-            url, headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json", **github_headers(url)},
+            url, headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json"},
         )
-        with urllib.request.urlopen(request, timeout=10) as response:
+        with github_token.urlopen(request, timeout=10) as response:
             return json.loads(response.read().decode("utf-8")).get("tag_name")
 
     try:

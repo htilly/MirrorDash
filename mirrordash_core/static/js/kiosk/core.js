@@ -46,7 +46,14 @@ function shownSlides(groupContainer) {
     return Array.from(groupContainer.querySelectorAll('.carousel-slide')).filter(slide => slide.getClientRects().length > 0);
 }
 
+// A group's place among the area's cards is that of its first slide
+function placeCarouselGroup(groupContainer) {
+    const order = Math.min(...[...groupContainer.children].map(slide => Number(slide.dataset.order)));
+    if (Number.isInteger(order) && Number(groupContainer.dataset.order) !== order) insertInOrder(groupContainer.parentElement, groupContainer, order);
+}
+
 function updateCarouselGroup(groupContainer) {
+    placeCarouselGroup(groupContainer);
     const slides = shownSlides(groupContainer);
     if (slides.length === 0) {
         if (groupContainer._carouselTimer) {
@@ -216,7 +223,6 @@ function showModuleHtml(data) {
     card.style.setProperty('--md-card-max-width', share(data.width_percent, '--md-usable-width'));
     card.style.setProperty('--md-card-max-height', share(data.height_percent, '--md-usable-height'));
     card.toggleAttribute('data-fixed-width', data.width_percent > 0);
-    card.dataset.widthPercent = data.width_percent || 0;  // bands.js: wider than a third gets a row of its own
     // Auto width with a module's preferred width (rem, from its schema; the core checked it): that wide
     card.toggleAttribute('data-preferred-width', typeof data.preferred_width === 'string');
     card.style.setProperty('--md-preferred-width', data.preferred_width || '');

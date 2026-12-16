@@ -15,6 +15,7 @@ permissions:
 jobs:
   check:
     name: The newest WPE release is in the newest OS build
+    if: github.repository == 'Menturan/MirrorDash'  # a fork publishes no OS builds to compare with
     runs-on: ubuntu-24.04
     timeout-minutes: 5
 

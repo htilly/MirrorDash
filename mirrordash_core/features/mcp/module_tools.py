@@ -25,7 +25,9 @@ class Move(Arguments):
 
 @tool(Move)
 async def move_module_instance(arguments: Move) -> dict:
-    """Move an instance one place up or down among those at its screen position."""
+    """Move an instance one step up or down in the order of its band of the screen (top, middle or bottom): past the
+    next one at its position, or past a wide card; a wide card goes past the whole row beside it. In the bottom band
+    the first is lowest, so down moves it up the screen."""
     from mirrordash_core.features.modules.client import module_host
     from mirrordash_core.features.modules.service import move_instance
     _instance(load_config(), arguments.instance)
