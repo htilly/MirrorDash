@@ -4,52 +4,48 @@
 // Delegated on the document: htmx redraws the map after every move.
 let draggedInstance = null;
 
+// Where a drop here would go: a position, and the tile it would go before; null outside the map or on itself
 function dropPlace(event) {
-    const slot = event.target.closest?.('.mirror-slot[data-position]');
-    if (!slot || !draggedInstance) return null;
-    const tile = event.target.closest('.mirror-tile[data-instance]');
-    return {slot, before: tile && tile.dataset.instance !== draggedInstance ? tile : null};
+    const slot = draggedInstance && event.target.closest?.('.mirror-slot');
+    const tile = event.target.closest?.('.mirror-tile[data-instance]');
+    return slot && tile?.dataset.instance !== draggedInstance ? { slot, tile } : null;
 }
 
-function clearDropMarks() {
+function markDropPlace(place) {
     document.querySelectorAll('.drop-target, .drop-before').forEach(el => el.classList.remove('drop-target', 'drop-before'));
+    place?.slot.classList.add('drop-target');
+    place?.tile?.classList.add('drop-before');
 }
 
 document.addEventListener('dragstart', event => {
     const tile = event.target.closest?.('.mirror-tile[data-instance]');
     if (!tile) return;
     draggedInstance = tile.dataset.instance;
-    getSelection()?.removeAllRanges();  // a selection left over would be dragged instead of the tile
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', draggedInstance);  // Firefox starts no drag without data
     tile.classList.add('dragging');
 });
 
-document.addEventListener('dragend', event => {
-    event.target.closest?.('.mirror-tile')?.classList.remove('dragging');
-    draggedInstance = null;
-    clearDropMarks();
-});
-
 document.addEventListener('dragover', event => {
     const place = dropPlace(event);
-    if (!place) return;
-    event.preventDefault();  // allows the drop
-    event.dataTransfer.dropEffect = 'move';
-    clearDropMarks();
-    place.slot.classList.add('drop-target');
-    place.before?.classList.add('drop-before');
+    if (place) event.preventDefault();  // allows the drop
+    markDropPlace(place);
 });
 
 document.addEventListener('drop', event => {
     const place = dropPlace(event);
     if (!place) return;
     event.preventDefault();
-    const values = {position: place.slot.dataset.position};
-    if (place.before) values.before = place.before.dataset.instance;
-    htmx.ajax('POST', `/admin/panels/modules/move?instance_id=${encodeURIComponent(draggedInstance)}`, {values, swap: 'none'});
-    // The move redraws the map, so the dragged tile leaves the page and its dragend never reaches the document
+    const values = { position: place.slot.dataset.position };
+    if (place.tile) values.before = place.tile.dataset.instance;
+    htmx.ajax('POST', `/admin/panels/modules/move?instance_id=${encodeURIComponent(draggedInstance)}`, { values, swap: 'none' });
+    // The move redraws the map, and a tile that is gone can't tell the document that its drag ended (dragend)
     draggedInstance = null;
-    clearDropMarks();
-    getSelection()?.removeAllRanges();
+    markDropPlace(null);
+});
+
+document.addEventListener('dragend', event => {
+    event.target.closest?.('.mirror-tile')?.classList.remove('dragging');
+    draggedInstance = null;
+    markDropPlace(null);
 });
