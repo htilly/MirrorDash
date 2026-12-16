@@ -1,6 +1,6 @@
 [project]
 name = "mirrordash"
-version = "0.21.5.post13"
+version = "0.21.5.post14"
 description = "Core application for MirrorDash"
 readme = "README.md"
 authors = [
