@@ -150,22 +150,24 @@ def screen_layout() -> dict[str, list[dict]]:
     return layout
 
 
+def _placed_at(modules: dict, position: str) -> list[str]:
+    """The instances at a screen position, in their stacking order: the order of `modules`."""
+    return [key for key, value in modules.items()
+            if isinstance(value, dict) and value.get("position", "middle_center") == position]
+
+
 def move_instance(instance_id: str, direction: int) -> bool:
-    """Move an instance one place up (-1) or down (+1) among those at its screen position: the order of
-    `modules` is the stacking order. False when it is already first or last there. KeyError if unknown."""
+    """Move an instance one place up (-1) or down (+1) among those at its screen position. False when it is
+    already first or last there. KeyError if unknown."""
     config = load_config()
     modules = config.get("modules", {})
     if not isinstance(modules.get(instance_id), dict):
         raise KeyError(instance_id)
-
-    def position(key):
-        return modules[key].get("position", "middle_center")
-
-    same = [key for key, value in modules.items() if isinstance(value, dict) and position(key) == position(instance_id)]
-    target = same.index(instance_id) + direction
+    same = _placed_at(modules, modules[instance_id].get("position", "middle_center"))
+    here = same.index(instance_id)
+    target = here + direction
     if not 0 <= target < len(same):
         return False
-    here = same.index(instance_id)
     same[here], same[target] = same[target], same[here]
     # The instances of this position take the places the position held, in the new order
     queue = iter(same)
@@ -175,30 +177,24 @@ def move_instance(instance_id: str, direction: int) -> bool:
 
 
 def place_instance(instance_id: str, position: str, before: str | None = None) -> bool:
-    """Move an instance to a screen position: just before the instance `before` when that one is there (a drop
-    on its tile), else last there (the order of `modules` is the stacking order). False when nothing changes.
-    KeyError if unknown, ValueError for a position that does not exist."""
+    """Move an instance to a screen position: just before the instance `before` if that one is there, else last.
+    False when nothing changes. KeyError if unknown, ValueError for a position that does not exist."""
     if position not in POSITIONS:
         raise ValueError(position)
     config = load_config()
     modules = config.get("modules", {})
     if not isinstance(modules.get(instance_id), dict):
         raise KeyError(instance_id)
-    old_position = modules[instance_id].get("position", "middle_center")
-    if (before is None or before == instance_id) and old_position == position:
+    order = [key for key in modules if key != instance_id]
+    there = before != instance_id and before in _placed_at(modules, position)
+    order.insert(order.index(before) if there else len(order), instance_id)
+    placed = {key: modules[key] for key in order} | {instance_id: {**modules[instance_id], "position": position}}
+    if _placed_at(placed, position) == _placed_at(modules, position):
         return False
-    rest = [key for key in modules if key != instance_id]
-    target = modules.get(before)
-    there = isinstance(target, dict) and target.get("position", "middle_center") == position
-    at = rest.index(before) if there else len(rest)
-    order = [*rest[:at], instance_id, *rest[at:]]
-    def here(keys):  # the order within the position, which is all a drop can change there
-        return [key for key in keys if isinstance(modules[key], dict) and modules[key].get("position", "middle_center") == position]
-    if old_position == position and here(order) == here(modules):
-        return False
-    config["modules"] = {key: {**modules[key], "position": position} if key == instance_id else modules[key] for key in order}
+    config["modules"] = placed
     save_config(config)
     return True
+
 
 def check_package_name(package_name: str, allow_git: bool = True) -> None:
     """Trust boundary: a PyPI-safe name, a local path or a GitHub git+https URL, never `..`, and never
