@@ -56,3 +56,16 @@ def test_a_card_a_little_over_a_third_that_reaches_no_other_column_moves_nothing
     page.wait_for_timeout(800)
     assert _box(page, "clock")["top"] == pytest.approx(60, abs=1)
     assert page.evaluate("document.querySelector('[data-module=clock]').style.marginTop") == ""
+
+
+def test_a_carousel_stays_in_the_middle_beside_a_full_width_card(page):
+    """The news makes the bottom center as wide as the screen; the carousel there is still only as wide as its
+    slides, so it stays in the middle and the corner keeps its place beside it."""
+    send = _mirror_page(page)
+    send(_card("hours", "bottom_left", 0, 150))
+    send(_card("news", "bottom_center", 0, 80, width=100))
+    send({**_card("skollov", "bottom_center", 1, 200), "carousel_group": "school", "carousel_interval": 15})
+    page.wait_for_timeout(800)
+    left, right = page.evaluate("(() => { const r = document.querySelector('[data-module=skollov]').getBoundingClientRect(); return [r.left, r.right]; })()")
+    assert (left + right) / 2 == pytest.approx(1280 / 2, abs=1)
+    assert _box(page, "hours")["bottom"] == pytest.approx(_box(page, "skollov")["bottom"], abs=1)
