@@ -2225,3 +2225,4 @@ def test_hardware_report_opens_the_form_filled_in(_, client):
     location = response.headers["location"]
     assert location.startswith("https://github.com/Menturan/MirrorDash/discussions/new?category=hardware-reports")
     assert "screen=Acme+M1" in location and "S3CR3T" not in location
+    assert "From+the+mirror" in location and "on+HDMI-A-1" in location
