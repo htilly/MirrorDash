@@ -277,6 +277,7 @@ input[type="text"]:focus-visible {
     justify-content: center;
     gap: 8px;
     white-space: nowrap;
+    text-decoration: none; /* a link made a button (<a class="btn">) */
 }
 .btn:active {
     transform: scale(0.97);
