@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The GitHub card (Settings): save, check or remove the token in token.py."""
+"""The GitHub token in the Developer card (Settings): save or remove the owner's GitHub token (github_token.py), and what is left of the limit."""
 
 import asyncio
 import datetime
@@ -11,23 +11,23 @@ from fastapi import APIRouter, Depends, Form, Request
 
 from mirrordash_core.admin import events_header, require_api_key, templates
 from mirrordash_core.config import load_config, save_config
-from mirrordash_core.github_token import API_HOST
+from mirrordash_core.github_token import API_HOST, github_token
 
 router = APIRouter(prefix="/admin")
-RATE_LIMIT_URL = API_HOST + "rate_limit"
 
 
 def _rate_limit(token: str) -> dict:
-    """GitHub's answer for the token: {"limit", "remaining", "reset"} of the core API. Asking costs nothing."""
+    """GitHub's limit for the token, or for the network without one: {"limit", "remaining", "reset"}. Asking costs nothing."""
     headers = {"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github+json"}
+    request = urllib.request.Request(API_HOST + "rate_limit", headers=headers)
     if token:
-        headers["Authorization"] = f"Bearer {token}"
-    with urllib.request.urlopen(urllib.request.Request(RATE_LIMIT_URL, headers=headers), timeout=8) as response:
+        request.add_unredirected_header("Authorization", f"Bearer {token}")  # never follows a redirect elsewhere
+    with urllib.request.urlopen(request, timeout=8) as response:
         return json.loads(response.read().decode("utf-8"))["resources"]["core"]
 
 
 async def check(token: str) -> tuple[dict | None, str]:
-    """(the limit GitHub gives the token, or None; a message for the owner when it can't be read)."""
+    """(GitHub's limit for the token, or None; why there is none, for the owner)."""
     try:
         return await asyncio.to_thread(_rate_limit, token), ""
     except urllib.error.HTTPError as e:
@@ -36,51 +36,40 @@ async def check(token: str) -> tuple[dict | None, str]:
         return None, "GitHub didn't answer. Check the mirror's internet connection."
 
 
-async def _card(request: Request, message: str = "", kind: str = "success"):
-    saved = load_config().get("github", {})
-    limit, problem = await check(saved.get("token", "")) if saved.get("token") else await check("")
+async def _setting(request: Request, message: str = "", kind: str = "success"):
+    limit, problem = await check(github_token())
     return templates.TemplateResponse(
-        request=request, name="admin_github.html",
-        context={"saved": saved.get("saved", ""), "has_token": bool(saved.get("token")), "limit": limit,
-                 "problem": problem, "reset": datetime.datetime.fromtimestamp(limit["reset"]).strftime("%H:%M") if limit else ""},
+        request=request, name="admin_github_token.html",
+        context={"saved": load_config().get("github", {}).get("saved", ""), "has_token": bool(github_token()),
+                 "limit": limit, "problem": problem,
+                 "reset": datetime.datetime.fromtimestamp(limit["reset"]).strftime("%H:%M") if limit else ""},
         headers=events_header(**{"md-notify": {"message": message, "kind": kind}}) if message else None,
     )
 
 
-async def save_token(token: str) -> tuple[dict | None, str]:
-    """Save the token once GitHub takes it: check()'s answer."""
-    limit, problem = await check(token)
-    if limit is not None:
-        config = load_config()
-        config["github"] = {"token": token, "saved": datetime.date.today().isoformat()}
-        save_config(config)
-    return limit, problem
-
-
-def forget_token() -> None:
-    config = load_config()
-    config.pop("github", None)
-    save_config(config)
-
-
 @router.get("/panels/system/github", dependencies=[Depends(require_api_key)])
-async def get_github_card(request: Request):
-    return await _card(request)
+async def get_github_token(request: Request):
+    return await _setting(request)
 
 
 @router.post("/panels/system/github/save", dependencies=[Depends(require_api_key)])
 async def save_github_token(request: Request, token: str = Form(...)):
-    """Saved only once GitHub has taken it: a token typed wrong would otherwise make every check fail."""
+    """Saved only once GitHub has taken it, so a token typed wrong is told at once."""
     token = token.strip()
-    if not token or len(token) > 255 or any(c.isspace() for c in token):
-        return await _card(request, "That isn't a GitHub token.", "error")
-    limit, problem = await save_token(token)
+    if not token.isascii() or not token.isprintable() or " " in token or not 0 < len(token) <= 255:  # it goes in a header
+        return await _setting(request, "That isn't a GitHub token.", "error")
+    limit, problem = await check(token)
     if limit is None:
-        return await _card(request, problem, "error")
-    return await _card(request, f"Saved: {limit['limit']} requests an hour to GitHub.")
+        return await _setting(request, problem, "error")
+    config = load_config()
+    config["github"] = {"token": token, "saved": datetime.date.today().isoformat()}
+    save_config(config)
+    return await _setting(request, f"Token saved: {limit['limit']} requests an hour.")
 
 
 @router.post("/panels/system/github/remove", dependencies=[Depends(require_api_key)])
 async def remove_github_token(request: Request):
-    forget_token()
-    return await _card(request, "The GitHub token is removed.")
+    config = load_config()
+    config.pop("github", None)
+    save_config(config)
+    return await _setting(request, "Token removed.")

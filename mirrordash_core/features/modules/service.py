@@ -127,6 +127,26 @@ def instance_chips(module_name: str, selected_id: str, modules_config: dict, sch
             for instance_id, instance_config in instances.items()]
 
 
+def _placed(order: int, instance_id: str, instance_config: dict) -> dict:
+    """What the screen map's rows (screen_map.py band_rows) need of an instance, from its config alone."""
+    width = instance_config.get("width_percent")
+    return {"id": instance_id, "order": order, "enabled": instance_config.get("enabled", True),
+            "carousel_group": instance_config.get("carousel_group") or "",
+            "carousel_interval": instance_config.get("carousel_interval"),
+            "width_percent": width if isinstance(width, int) else 0}
+
+
+def config_layout() -> dict[str, list[dict]]:
+    """screen_layout() without the names and icons, which cost a read of every module's schema: enough for the
+    arrows, which only need the order."""
+    layout = {}
+    for order, (instance_id, instance_config) in enumerate(load_config().get("modules", {}).items()):
+        if isinstance(instance_config, dict):
+            layout.setdefault(instance_config.get("position", "middle_center"), []).append(
+                _placed(order, instance_id, instance_config))
+    return layout
+
+
 def screen_layout() -> dict[str, list[dict]]:
     """Which instances sit at each screen position. Read from the config, so turned-off instances show
     too, and so does an instance whose module is no longer installed (module is None)."""
@@ -139,17 +159,12 @@ def screen_layout() -> dict[str, list[dict]]:
         schema = get_module_schema(ep) if ep else None
         name = instance_title(instance_id, instance_config, schema)
         layout.setdefault(instance_config.get("position", "middle_center"), []).append({
-            "id": instance_id,
-            "order": order,
+            **_placed(order, instance_id, instance_config),
             "name": name,
             "icon": module_icon(ep.name if ep else instance_id, schema),
-            "enabled": instance_config.get("enabled", True),
             "module": ep.name if ep else None,
             "package": ep.dist.name if ep and ep.dist else None,
             "disabled_reason": instance_config.get("disabled_reason"),  # e.g. turned off by an update to a newer Python
-            "carousel_group": instance_config.get("carousel_group") or "",
-            "carousel_interval": instance_config.get("carousel_interval"),
-            "width_percent": instance_config.get("width_percent") if isinstance(instance_config.get("width_percent"), int) else 0,
             "badges": badges(instance_config),
         })
     return layout
@@ -163,13 +178,14 @@ def move_instance(instance_id: str, direction: int) -> bool:
     if not isinstance(instance, dict):
         raise KeyError(instance_id)
     position = instance.get("position", "middle_center")
-    past = step_past(band_rows(screen_layout(), band_of(position)), instance_id, direction)
+    past = step_past(band_rows(config_layout(), band_of(position)), instance_id, direction)
     return past is not None and place_instance(instance_id, position, **{"before" if direction < 0 else "after": past})
 
 
 def place_instance(instance_id: str, position: str, before: str | None = None, after: str | None = None) -> bool:
     """Move an instance to a screen position: in the order just before or after another instance, wherever that one is,
-    else last. False when nothing changes. KeyError if unknown, ValueError for a position that does not exist."""
+    else last. False when nothing changes. KeyError if the instance or the one beside it is unknown (removed
+    meanwhile), ValueError for a position that does not exist."""
     if position not in POSITIONS:
         raise ValueError(position)
     config = load_config()
@@ -181,9 +197,16 @@ def place_instance(instance_id: str, position: str, before: str | None = None, a
         return [(key, at) for key, value in of.items() if isinstance(value, dict)
                 and (at := value.get("position", "middle_center")) in band_of(position)]
     beside = before or after
-    order = [key for key in modules if key != instance_id or key == beside]
-    if beside != instance_id:
-        order.insert(order.index(beside) + (not before) if beside in order else len(order), instance_id)
+    if beside and beside not in modules:
+        raise KeyError(beside)
+    order = [key for key in modules if key != instance_id]
+    if not beside:
+        order.append(instance_id)
+    elif beside == instance_id:
+        order = list(modules)  # its own place in the order: only the position changes (a drop beside the row's last)
+    else:
+        at = order.index(beside)
+        order.insert(at if before else at + 1, instance_id)
     placed = {key: modules[key] for key in order} | {instance_id: {**modules[instance_id], "position": position}}
     if band(placed) == band(modules):
         return False
@@ -206,15 +229,16 @@ def _local_target(package_name: str) -> str:
 
 
 async def _pinned_to_latest_release(package_name: str) -> str:
-    """A GitHub module installs its latest release, pinned (`@tag`): updates compare that tag."""
-    if not (owner_repo := github_owner_repo(package_name)):
+    """A GitHub module installs its latest release, pinned (`@tag`): updates compare that tag. A URL that
+    already names a tag (a test version: GitHub's latest is never one) installs as it is, without asking."""
+    if "@" in package_name or not (owner_repo := github_owner_repo(package_name)):
         return package_name
     owner, repo = owner_repo
 
     def latest_release_tag():
-        url = f"https://api.github.com/repos/{owner}/{repo}/releases/latest"
         request = urllib.request.Request(
-            url, headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json"},
+            f"https://api.github.com/repos/{owner}/{repo}/releases/latest",
+            headers={"User-Agent": "MirrorDash/1.0", "Accept": "application/vnd.github.v3+json"},
         )
         with github_token.urlopen(request, timeout=10) as response:
             return json.loads(response.read().decode("utf-8")).get("tag_name")
@@ -222,14 +246,14 @@ async def _pinned_to_latest_release(package_name: str) -> str:
     try:
         tag = await asyncio.to_thread(latest_release_tag)
     except urllib.error.HTTPError as e:
-        if e.code != 404:  # 403/429: the hourly limit of unauthenticated requests
-            raise HTTPException(status_code=503, detail="GitHub isn't answering right now (too many requests). Try again in an hour.")
+        if e.code != 404:  # 403/429: the hourly limit
+            raise HTTPException(status_code=503, detail="GitHub isn't answering right now (too many requests). Try again in an hour, or save a GitHub token under Settings → Developer.")
         tag = None
     except OSError:
         raise HTTPException(status_code=503, detail="Cannot reach GitHub. Check the mirror's internet connection.")
     if not tag:
         raise HTTPException(status_code=400, detail="Cannot install module: The GitHub repository does not have any official releases.")
-    return package_name if "@" in package_name else f"{package_name}@{tag}"
+    return f"{package_name}@{tag}"
 
 
 # Releases an update refused because they need a newer MirrorDash: {target: (version, message)}. Found only
@@ -389,7 +413,7 @@ async def check_module_update(module_name: str, max_age: float = REMOTE_JSON_TTL
     """An installed module (entry point name) against its latest release: GitHub's when it was installed from
     there (PEP 610 direct_url.json), else PyPI's. None when it isn't installed, else {"module_name", "package_name",
     "current_version", "latest_version" (None when up to date or nobody answered), "target" (what update_modules installs),
-    "needs" (the message of a release an update refused for needing a newer MirrorDash, else None), "prerelease" (the target is a test version), "notes" (PyPI has release notes), "checked_at" (when the answer was fetched, seconds since 1970)}."""
+    "needs" (the message of a release an update refused for needing a newer MirrorDash, else None), "prerelease" (the target is a test version), "notes" (the update has release notes to show), "installed" (GitHub modules: the version the notes start after), "checked_at" (when the answer was fetched, seconds since 1970)}."""
     ep = find_entry_point(module_name)
     if not ep:
         return None
@@ -421,7 +445,7 @@ async def check_module_update(module_name: str, max_age: float = REMOTE_JSON_TTL
         # Only ever upwards: on a test version with the switch off, nothing is offered until a newer stable one is out
         installed = max(version_key(current_version), version_key((vcs_info.get("requested_revision") or "").lstrip("v")))
         if not on_latest and version_key(latest_version) > installed:
-            result.update(latest_version=latest_version, target=f"git+{url}@{tag_name}", notes=False,
+            result.update(latest_version=latest_version, target=f"git+{url}@{tag_name}", installed=str(installed),
                           prerelease=bool(release.get("prerelease")))
             result["needs"] = too_new.get(result["target"], (None, None))[1]
         return result

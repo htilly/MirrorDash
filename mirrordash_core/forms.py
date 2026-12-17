@@ -23,33 +23,33 @@ POSITIONS = ["top_left","top_center", "top_right",
 # Settings the core gives every module (module developers must NOT declare these in config_schema)
 STANDARD_SCHEMA = {"properties": {
     # The owner's own name for this one (features/modules/service.py instance_title); not "title", which a
-    # module may well use for a heading of its own. Edited on the instance chip. "enabled" is no form field:
+    # module may well use for a heading of its own. Edited in the sheet's "Name of this one" field. "enabled" is no form field:
     # saving keeps what is saved (features/modules/routes.py)
     "instance_name": {"type": "string", "default": "", "maxLength": 40, "title": "Name", "section": "name",
-                      "description": "What this one is called on the admin page and in its notifications, e.g. Kitchen Clock. Blank: the module's own name."},
+                      "description": "Blank: the module's own name.", "help": "What this one is called on the admin page and in its notifications, for example Kitchen Clock."},
     "position": {"type": "string", "default": "middle_center", "enum": POSITIONS, "title": "Position", "section": "placement", "reset": False,
-                 "description": "Which anchor region on the mirror this module floats from. Background and Foreground fill the whole screen, behind and in front of the others."},
-    "width_percent": {"type": "integer", "format": "slider", "minimum": 0, "maximum": 100, "step": 5, "default": 0,
+                 "description": "Where on the mirror it sits.", "help": "The region of the mirror this module floats from. Background and Foreground fill the whole screen, behind and in front of the others."},
+    "width_percent": {"type": "integer", "format": "slider", "minimum": 0, "maximum": 100, "step": 1, "default": 0,
                       "title": "Width", "section": "placement", "min_label": "Auto", "unit": "%",
-                      "description": "Share of the screen width inside the margins. Auto: the module's own preferred width, else at most a third of it."},
-    "height_percent": {"type": "integer", "format": "slider", "minimum": 0, "maximum": 100, "step": 5, "default": 0,
+                      "description": "Share of the screen width inside the margins.", "help": "Auto: the module's own preferred width, else at most a third of it."},
+    "height_percent": {"type": "integer", "format": "slider", "minimum": 0, "maximum": 100, "step": 1, "default": 0,
                        "title": "Height", "section": "placement", "min_label": "Auto", "unit": "%",
-                       "description": "Share of the screen height inside the margins. Auto: at most half of it. What does not fit scrolls or fades out."},
+                       "description": "Share of the screen height inside the margins.", "help": "Auto: at most half of it. What does not fit scrolls or fades out."},
     "opacity_percent": {"type": "integer", "format": "slider", "minimum": 10, "maximum": 100, "step": 5, "default": 100,
                         "title": "Opacity", "section": "placement", "unit": "%",
                         "description": "How solid it is: 100 is fully visible."},
     "overflow": {"type": "string", "default": "scroll", "enum": ["scroll", "fade"], "enum_titles": ["Scroll", "Fade"],
                  "title": "When it doesn't fit", "section": "placement",
-                 "description": "Scroll slowly through what doesn't fit, or fade it out at the bottom."},
+                 "description": "Scroll through the rest, or fade it out at the bottom."},
     "show_header": {"type": "boolean", "default": True, "title": "Show heading", "section": "heading",
                     "description": "Show the module's heading above its content."},
     "heading": {"type": "string", "default": "", "maxLength": 60, "title": "Heading text", "section": "heading",
                 "description": "Blank: the module's own title."},
     "show_in_privacy": {"type": "boolean", "default": False, "title": "Show in privacy mode", "section": "when",
-                        "description": "Stay on the screen in privacy mode, for guests: the clock, the weather, a guest album. Modules without it are hidden then."},
+                        "description": "Stay on the screen in privacy mode, for guests.", "help": "For example the clock, the weather or a guest album. Modules without it are hidden in privacy mode."},
     # Its own collapsible section in the module's settings (features/power/schedule.py)
     "schedule": {"type": "object", "title": "Schedule", "section": "when",
-                 "description": "Show this module only on some days and at some times; outside them it is hidden. A time like 22:00 to 06:00 runs over midnight and belongs to the day it starts.",
+                 "description": "Only on some days and at some times; hidden outside them.", "help": "A time like 22:00 to 06:00 runs over midnight and belongs to the day it starts.",
                  "properties": {
                      "days": {"type": "array", "items": {"type": "string", "enum": list(DAYS)}, "default": list(DAYS),
                               "title": "Days", "description": "The days it is shown."},
@@ -59,7 +59,7 @@ STANDARD_SCHEMA = {"properties": {
                             "description": "Blank: until midnight."},
                  }},
     "carousel_group": {"type": "string", "default": "", "title": "Take turns with", "section": "when",
-                       "description": "A group name: modules in the same region with the same name take turns on the screen."},
+                       "description": "A group name: modules sharing it take turns on the screen.", "help": "Modules in the same region with the same group name take turns on the screen."},
     "carousel_interval": {"type": "integer", "default": 15, "title": "Switch every", "section": "when", "unit": "s",
                           "show_if": {"carousel_group": {"not": [""]}},
                           "description": "Seconds between slides."},
@@ -396,21 +396,20 @@ _UNNAMING_FORMATS = ("password", "color", "icon", "textarea", "files", "time", "
 
 
 def _row_summary(properties: dict, item: dict) -> str:
-    """A list row's header: its filled "name" or "title" field, else the display text of its first enum field
-    (its enum_titles title), else its first non-empty string field, with " \u00b7 off" when its boolean "enabled"
-    is false; "" when it has neither (the header is then "# N: <items.title>"). admin.js arrayItemSummary keeps it live."""
-    # The row's own name before a choice that many rows share (every place "Google")
-    text = next((value.strip() for key in ("name", "title") if key in properties
-                 and isinstance(value := item.get(key), str) and value.strip()), "")
-    for key, prop in properties.items() if not text else ():
-        if isinstance(prop, dict) and prop.get("enum") and item.get(key) in prop["enum"]:
-            text = str(_macros().option_title(prop, prop["enum"].index(item[key]))).strip()
-            break
-    if not text:
-        text = next((value.strip() for key, prop in properties.items()
-                     if isinstance(prop, dict) and prop.get("type") == "string" and not prop.get("enum")
-                     and prop.get("format") not in _UNNAMING_FORMATS
-                     and isinstance(value := item.get(key), str) and value.strip()), "")
+    """A list row's header: its name (a filled text field whose key ends in "name": name, custom_name,
+    short_name), else its first field in order that says something: an enum field's display text (its enum_titles
+    title) or a non-empty string; " \u00b7 off" when its boolean "enabled" is false; "" when nothing says anything
+    (the header is then "# N: <items.title>"). admin.js arrayItemSummary keeps it live."""
+    def says(key: str, prop: dict) -> str:
+        value = item.get(key)
+        if prop.get("enum"):
+            return str(_macros().option_title(prop, prop["enum"].index(value))).strip() if value in prop["enum"] else ""
+        if prop.get("type") == "string" and prop.get("format") not in _UNNAMING_FORMATS and isinstance(value, str):
+            return value.strip()
+        return ""
+    fields = [(key, prop) for key, prop in properties.items() if isinstance(prop, dict)]
+    fields.sort(key=lambda field: not (field[0].endswith("name") and not field[1].get("enum")))  # stable: the name first
+    text = next((said for key, prop in fields if (said := says(key, prop))), "")
     enabled = properties.get("enabled")
     if text and isinstance(enabled, dict) and enabled.get("type") == "boolean" and item.get("enabled") is False:
         text += " \u00b7 off"

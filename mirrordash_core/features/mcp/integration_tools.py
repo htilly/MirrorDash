@@ -97,13 +97,24 @@ class GithubToken(Arguments):
 @tool(GithubToken, destructive=True)
 async def set_github_token(arguments: GithubToken) -> dict:
     """Save (once GitHub takes it) or remove the token the mirror asks GitHub with."""
-    from mirrordash_core.features.github.routes import forget_token, save_token
+    # As the Developer card does it (features/github/routes.py): checked with GitHub before it is saved
+    import datetime
+
+    from mirrordash_core.config import load_config, save_config
+    from mirrordash_core.features.github.routes import check
+    config = load_config()
     if arguments.token is None:
-        forget_token()
+        config.pop("github", None)
+        save_config(config)
         return {"github_token": None}
-    limit, problem = await save_token(arguments.token.strip())
+    token = arguments.token.strip()
+    if not token.isascii() or not token.isprintable() or " " in token or not 0 < len(token) <= 255:  # it goes in a header
+        raise ValueError("That isn't a GitHub token.")
+    limit, problem = await check(token)
     if limit is None:
         raise ValueError(problem)
+    config["github"] = {"token": token, "saved": datetime.date.today().isoformat()}
+    save_config(config)
     return {"requests_an_hour": limit["limit"]}
 
 

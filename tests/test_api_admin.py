@@ -1519,6 +1519,16 @@ def test_new_instance_gets_its_own_id_when_key_and_entry_point_are_spelled_diffe
     assert "Add to mirror" in new and "/remove" not in new  # nothing to remove before it's added
 
 
+def test_paused_modules_banner_names_modules_by_title(client):
+    """Dashboard: the crash-paused banner says "Clock 2", not "mirrordash-clock-2"."""
+    cfg = {"modules": {"mirrordash-clock-2": {"module": "mirrordash-clock"}}}
+    with patch("mirrordash_core.features.dashboard.routes.load_config", return_value=cfg), \
+         patch("mirrordash_core.features.dashboard.routes.module_host") as host:
+        host.paused, host.running = {"mirrordash-clock-2"}, {}
+        text = client.get("/admin/panels/dashboard", headers={"X-API-Key": "secret"}).text
+    assert "Clock 2 was stopped three times" in text and "mirrordash-clock-2 was" not in text
+
+
 def test_saved_logs_can_be_seen_downloaded_and_deleted(client, tmp_path, monkeypatch):
     """Logs → Saved Logs: what failed updates left behind; download and delete only reach that folder."""
     from mirrordash_core.features.logs import saved
@@ -1547,7 +1557,7 @@ def test_diagnostics_show_the_sandbox_checks_and_take_the_host_s_answer_as_input
     page = client.get("/admin/panels/logs/diagnostics", headers={"X-API-Key": "secret"}).text
     assert "Modules can reach 1 of 3 things" in page and "&lt;b&gt;the router&lt;/b&gt;" in page
     assert "72 MB" in page and "272 MB" in page and "192.168.1.85/32" in page and "127.0.0.53" not in page
-    assert "buttons 27." in page
+    assert "Buttons 27." in page  # the title, not the id
 
     monkeypatch.setattr(diagnostics.module_host, "diagnose", AsyncMock(side_effect=ConnectionError("not connected")))
     assert "didn&#39;t answer (not connected)" in client.get("/admin/panels/logs/diagnostics", headers={"X-API-Key": "secret"}).text
@@ -1651,7 +1661,7 @@ def test_update_check_lists_module_updates_and_when_it_checked(client, monkeypat
 
     page = client.get("/admin/panels/system/update-check?force=true", headers=key).text
     assert module_updates.call_args.kwargs == {"max_age": 60}
-    assert "mirrordash-news: v1.2.0 → v1.2.1" in page and "Update All Modules" in page
+    assert "News: v1.2.0 → v1.2.1" in page and "Update All Modules" in page
     assert '<span id="update-checked-at" hx-swap-oob="innerHTML">Last checked 00:05</span>' in page
 
     monkeypatch.setattr(module_routes, "module_updates", AsyncMock(return_value=([news], checked)))
@@ -2076,6 +2086,16 @@ def test_move_instance_does_nothing_at_the_edges_and_rejects_unknown():
     save.assert_not_called()
 
 
+def test_the_arrows_do_not_read_any_schema():
+    """They only need the order, and a schema read costs half a second on a Raspberry Pi 3."""
+    from mirrordash_core.features.modules.service import move_instance
+    with patch("mirrordash_core.features.modules.service.load_config", side_effect=lambda: _order_cfg()), \
+         patch("mirrordash_core.features.modules.service.save_config"), \
+         patch("mirrordash_core.features.modules.service.get_module_schema", side_effect=AssertionError("schema read")), \
+         patch("mirrordash_core.features.modules.service.module_icon", side_effect=AssertionError("icon read")):
+        assert move_instance("b", -1) is True
+
+
 def test_a_wide_module_moves_past_the_whole_row_and_back():
     """News, then three small ones in a row, then the candles: one step toward the edge puts the candles between
     the news and all three, also those in the corners."""
@@ -2143,8 +2163,8 @@ def test_place_instance_before_another_reorders_and_moves():
         assert top_left(save.call_args[0][0]["modules"]) == ["d", "a", "b"]
         assert place_instance("x", "top_left", after="c") is True  # c is elsewhere, but has its place in the order
         assert top_left(save.call_args[0][0]["modules"]) == ["a", "b", "x", "d"]
-        assert place_instance("x", "top_left", before="gone") is True  # removed meanwhile: last
-        assert top_left(save.call_args[0][0]["modules"]) == ["a", "b", "d", "x"]
+        with pytest.raises(KeyError):
+            place_instance("x", "top_left", before="gone")  # removed meanwhile: not "last"
         assert place_instance("a", "top_left") is True  # dropped on the empty part of its own position: last
         assert top_left(save.call_args[0][0]["modules"]) == ["b", "d", "a"]
         save.reset_mock()
@@ -2168,6 +2188,8 @@ def test_move_route_to_another_position(client):
         r = client.post(f"{url}?instance_id=d", data={"position": "top_left", "before": "a"}, headers=headers)
         assert r.status_code == 200 and next(iter(save.call_args[0][0]["modules"])) == "d"
         assert client.post(f"{url}?instance_id=a", data={"position": "nowhere"}, headers=headers).status_code == 422
+        # Dropped beside a module that was removed meanwhile: an error, not a silent "last"
+        assert client.post(f"{url}?instance_id=a", data={"position": "top_left", "after": "gone"}, headers=headers).status_code == 404
         assert client.post(f"{url}?instance_id=nope", data={"position": "top_left"}, headers=headers).status_code == 404
 
 
@@ -2201,7 +2223,10 @@ def test_screen_map_arrows_only_when_interactive_and_not_at_the_ends(client):
     menu = menu[:menu.index("</select>")]
     assert '<option value="bottom_right" selected>Bottom right</option>' in menu and menu.count("selected") == 1
     assert '<option value="background" >Background</option>' in menu
-    assert """hx-on::response-error='this.value = "bottom_right"'""" in menu  # a failed move shows where it still is
+    # The button moves it (a key on a closed menu changes its value at once) and a failed move shows where it still is
+    button = modules_html[modules_html.index("</select>", modules_html.index('aria-label="Move Clock 4 to"')):]
+    button = button[:button.index("</button>")]
+    assert 'hx-include="previous select"' in button and 'this.previousElementSibling.value = "bottom_right"' in button and "hx-trigger" not in menu
     assert "mirror-tile-place" not in dashboard_html
     # Tiles drag only on the Modules page; every position is a place to drop
     assert 'draggable="true" data-instance="mirrordash-clock-4"' in modules_html and "draggable" not in dashboard_html
