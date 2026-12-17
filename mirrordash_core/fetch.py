@@ -7,7 +7,7 @@ import time
 import urllib.error
 import urllib.request
 
-from mirrordash_core import github_token  # fork: the owner's token, if any
+from mirrordash_core import github_token
 
 logger = logging.getLogger("mirrordash.core.fetch")
 

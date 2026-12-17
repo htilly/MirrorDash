@@ -319,7 +319,7 @@ def test_a_unit_is_drawn_after_a_number_and_a_slider_readout():
     html = render_schema_form(_unit_schema(unit="min"), {}, "modules[x]", "x")
     assert '<span class="unit">minutes</span>' in html and 'type="number"' in html and 'value="30"' in html
     slider = {"properties": {"size": {"type": "integer", "format": "slider", "minimum": 0, "maximum": 100, "unit": "%", "default": 100}}}
-    assert ">100 %</output>" in render_schema_form(slider, {}, "modules[x]", "x")
+    assert re.search(r'value="100"[^>]*>\s*<span class="unit">%</span>', render_schema_form(slider, {}, "modules[x]", "x"))
 
 
 def test_an_unknown_unit_is_not_drawn():
@@ -327,12 +327,14 @@ def test_an_unknown_unit_is_not_drawn():
         assert "unit" not in render_schema_form(_unit_schema(unit=unit), {}, "modules[x]", "x").replace('data-unit=""', "")
 
 
-def test_a_slider_says_its_min_label_at_the_minimum():
-    schema = {"properties": {"width": {"type": "integer", "format": "slider", "minimum": 0, "maximum": 100, "default": 0,
-                                       "min_label": "Auto", "unit": "%"}}}
-    assert ">Auto</output>" in render_schema_form(schema, {}, "modules[x]", "x")
-    html = render_schema_form(schema, {"width": 40}, "modules[x]", "x")
-    assert ">40 %</output>" in html and 'data-min-label="Auto"' in html  # the oninput swaps it live
+def test_a_slider_has_a_nameless_number_box_that_shows_the_min_label_as_placeholder():
+    schema = {"properties": {"width": {"type": "integer", "format": "slider", "minimum": 0, "maximum": 100, "step": 1,
+                                       "default": 0, "min_label": "Auto", "unit": "%", "title": "Width"}}}
+    html = render_schema_form(schema, {}, "modules[x]", "x")
+    box = re.search(r'<input type="number"[^>]*>', html).group(0)
+    assert 'step="1"' in box and "name=" not in box and 'placeholder="Auto"' in box and 'value=""' in box
+    assert 'aria-label="Width, exact value"' in box and 'name="modules[x][width]"' in html  # only the range is posted
+    assert 'value="40"' in re.search(r'<input type="number"[^>]*>', render_schema_form(schema, {"width": 40}, "modules[x]", "x")).group(0)
 
 
 def test_show_if_not_hides_a_field_while_the_value_is_one_of_the_listed():
@@ -395,7 +397,7 @@ def test_the_add_button_says_add_and_the_lowercased_items_title():
     assert "</i> Add Item</button>" in button({})
 
 
-def test_a_list_row_header_is_its_first_choice_or_text_and_says_when_it_is_off():
+def test_a_list_row_header_is_its_name_else_its_first_choice_or_text_and_says_when_it_is_off():
     props = {"theme": {"type": "string", "enum": ["christmas", "easter"], "enum_titles": ["Christmas", "Easter egg"]},
              "enabled": {"type": "boolean"}, "label": {"type": "string"}}
     row = lambda item, properties=props: render_array_item("m", "themes", properties, 0, item, "Theme")
@@ -406,9 +408,10 @@ def test_a_list_row_header_is_its_first_choice_or_text_and_says_when_it_is_off()
     assert header(row({"theme": "easter", "label": "Mine"})) == "Easter egg"  # the choice first
     assert header(row({"enabled": False})) == "# 1: Theme"  # nothing to say
     assert header(row({"theme": "x"}, {"theme": {"type": "string", "enum": ["x"]}})) == "X"  # no enum_titles
-    named = {**props, "name": {"type": "string"}}
-    assert header(row({"theme": "easter", "label": "Mine", "name": " ICA "}, named)) == "ICA"  # its name before all
-    assert header(row({"theme": "easter", "name": ""}, named)) == "Easter egg"
+    entity = {"entity_id": {"type": "string"}, "custom_name": {"type": "string"},
+              "layout": {"type": "string", "enum": ["compact"], "enum_titles": ["Compact"]}}
+    assert header(row({"entity_id": "sensor.a", "custom_name": "Office window", "layout": "compact"}, entity)) == "Office window"
+    assert header(row({"entity_id": "sensor.a", "custom_name": "", "layout": "compact"}, entity)) == "sensor.a"  # the first in order
 
 
 def test_the_position_offers_no_reset():

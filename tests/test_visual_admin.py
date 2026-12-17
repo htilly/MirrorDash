@@ -85,7 +85,9 @@ class FakeClock:
 
 
 class FakeCalendar:
-    config_schema = {"title": "Calendar", "properties": {}}
+    config_schema = {"title": "Calendar", "properties": {
+        "calendars": {"type": "array", "title": "Calendars", "items": {"type": "object", "properties": {
+            "name": {"type": "string", "title": "Name"}, "url": {"type": "string", "title": "Address"}}}}}}
 
 
 class FakeHomeAssistant:
@@ -168,8 +170,8 @@ def patch_all_system():
         stack.enter_context(patch("mirrordash_core.features.modules.installed.module_entry_points", lambda: list(FAKE_MODULES)))
         # A real module's schema is a file next to its plugin: the stand-ins give theirs as the class has it
         schemas = {ep.name: ep.load().config_schema for ep in FAKE_MODULES}
-        for m in ("schema", "routes", "service"):
-            stack.enter_context(patch(f"mirrordash_core.features.modules.{m}.get_module_schema",
+        for m in ("modules.schema", "modules.routes", "modules.service", "settings.routes"):
+            stack.enter_context(patch(f"mirrordash_core.features.{m}.get_module_schema",
                                       lambda ep, also_in=None: schemas.get(ep.name) if ep else None))
 
         # Intercept subprocesses in admin_system.py
@@ -575,7 +577,7 @@ def test_add_to_mirror(page, server_url):
     fields = page.locator("#config-fields-global")
     page.wait_for_selector("#config-fields-global form", state="visible")
     assert fields.locator("button[type=submit]").text_content() == "Add to mirror"
-    assert fields.locator(".sheet-chip.selected .chip-name").get_attribute("placeholder") == "Calendar"
+    assert fields.locator("#instance-name").get_attribute("placeholder") == "Calendar"
     assert fields.locator(".sheet-footer", has_text="Remove").count() == 0  # nothing to remove before it's added
 
     assert len([err for err in console_errors if "error" in err]) == 0
@@ -583,45 +585,74 @@ def test_add_to_mirror(page, server_url):
 
 
 def open_sheet(page, server_url, module="mirrordash_clock", instance=None):
-    """The module's settings, opened from the Modules tab; instance picks its chip (the tile's button)."""
+    """The module's settings, opened from the Modules tab; instance picks its tab (the tile's button)."""
     navigate_authenticated(page, server_url)
     page.click("#page-tab-modules")
     page.click(f"#config-btn-{module}")
     page.wait_for_selector("#config-fields-global .module-config-form")
     if instance:
-        page.click(f".sheet-chip:has-text('{instance}')")
-        page.wait_for_selector(f".sheet-chip.selected .chip-name[value='{instance}']")
+        page.click(f".sheet-tabs button:has-text('{instance}')")
+        page.wait_for_selector(f"#instance-name[value='{instance}']")
 
 
 def test_save_keeps_the_settings_open_and_only_redraws_what_changed(page, server_url):
     open_sheet(page, server_url)
-    chip = page.locator(".sheet-chip.selected .chip-name")
+    chip = page.locator("#instance-name")
+    page.set_viewport_size({"width": 375, "height": 812})
+    tapped = [*page.locator(".sheet-tabs button").all(), chip]
+    assert min(round(el.bounding_box()["height"]) for el in tapped) >= 44  # a finger's size on a phone
+    page.set_viewport_size({"width": 1280, "height": 720})
     assert chip.get_attribute("placeholder") == "Clock" and chip.input_value() == ""
     page.locator(".sheet-row[data-summary=placement] summary").click()
-    page.evaluate("document.querySelector('.sheet-chips').dataset.before = 'save'")
+    page.evaluate("document.querySelector('[data-region=chips]').dataset.before = 'save'")
 
     with page.expect_response("**/save?**"):
         page.click("#config-fields-global button[type=submit]")
-    # The chips are drawn again from the saved config; the open row and the sheet stay as they were
-    page.wait_for_function("!document.querySelector('.sheet-chips[data-before]')")
+    # The tabs are drawn again from the saved config; the open row and the sheet stay as they were
+    page.wait_for_function("!document.querySelector('[data-region=chips][data-before]')")
     assert "open" in page.locator("#configOverlay").get_attribute("class")
     assert page.locator(".sheet-row[data-summary=placement]").evaluate("row => row.open")
-    assert page.locator(".sheet-chip").count() == 2  # Clock, + Another
+    assert page.locator(".sheet-tabs button").count() == 2  # Clock, + Another
+
+
+def test_an_open_list_item_is_a_page_of_its_own_on_a_phone_only(page, server_url):
+    """Up to 600 px an open item hides the rest of the form (still sent) behind a back row named after the list,
+    with the fields full width; the back button closes it. From 601 px nothing is hidden (list_page.js)."""
+    page.set_viewport_size({"width": 375, "height": 812})
+    open_sheet(page, server_url, "mirrordash_calendar")
+    page.click("#config-fields-global .form-group:has(.item-page-back) > button:has-text('Add')")
+    item = page.locator(".array-item-card").first
+    page.wait_for_selector(".array-item-card.item-page")
+    other = page.locator("#instance-name")
+    field = item.locator("[name$='[name]']")
+    assert other.is_hidden() and page.locator(".sheet-actions button[type=submit]").is_visible()
+    assert other.count() == 1 and field.bounding_box()["width"] >= 300
+    back = page.locator(".item-page-back")
+    assert back.is_visible() and back.text_content().strip() == "Calendars"
+    page.click(".array-item-index-title")  # the heading does not close the page
+    assert item.evaluate("c => c.open") and field.is_visible()
+    back.click()
+    page.wait_for_selector(".array-item-card:not(.item-page)")
+    assert not item.evaluate("c => c.open") and other.is_visible() and back.is_hidden()
+    page.set_viewport_size({"width": 1280, "height": 720})
+    item.locator("summary").click()
+    assert item.evaluate("c => c.open") and other.is_visible() and back.is_hidden()
+    assert not item.evaluate("c => c.classList.contains('item-page')")
 
 
 def test_the_module_settings_come_first_then_the_shared_block_folds_or_opens_on_what_is_missing(page, server_url):
     open_sheet(page, server_url, "mirrordash_homeassistant")
     y = lambda selector: page.locator(selector).first.bounding_box()["y"]
-    # The shared block on top, then the chips, the module's own fields, then the core's three rows
-    assert y("[data-shared]") < y(".sheet-chips") < y("select[name$='[layout]']") < y(".sheet-row[data-summary=placement]")
+    # The shared block on top, then the tabs, the module's own fields, then the core's three rows
+    assert y("[data-shared]") < y(".sheet-tabs") < y("select[name$='[layout]']") < y(".sheet-row[data-summary=placement]")
     assert page.locator("#profileDesc").text_content() == "Middle center"
     shared = page.locator("[data-shared]")
     assert not shared.evaluate("block => block.open")  # the token is saved: folded to one row
     assert shared.locator(".acc-title").text_content() == "Shared settings"
     assert shared.locator(".acc-summary").text_content() == "ha.local:8123 · used by 2"
-    assert page.locator(".sheet-chip.selected .chip-name").input_value() == "Kitchen"
-    other = page.locator(".sheet-chip:not(.selected):not(.ghost)").text_content()
-    assert "Home Assistant 2" in other and "off" in other  # a chip of an instance that is off says so
+    assert page.locator("#instance-name").input_value() == "Kitchen"
+    other = page.locator(".sheet-tabs button:not([aria-current]):not(:has(.fa-plus))").text_content()
+    assert "Home Assistant 2" in other and "off" in other  # a tab of an instance that is off says so
 
     page.click(".sheet-close")
     page.wait_for_selector("#configOverlay.open", state="hidden")
@@ -686,10 +717,10 @@ def test_leaving_the_sheet_with_edits_asks_first_and_a_saved_sheet_does_not(page
     page.keyboard.press("Escape")
     assert bar.is_hidden() and "open" in page.locator("#configOverlay").get_attribute("class")
 
-    page.click(".sheet-chip:not(.selected):not(.ghost)")  # another instance's chip asks too
+    page.click(".sheet-tabs button:not([aria-current]):not(:has(.fa-plus))")  # another instance's tab asks too
     assert bar.is_visible()
     page.click("#sheetDiscard")
-    page.wait_for_selector(".sheet-chip.selected .chip-name[value='']")
+    page.wait_for_selector("#instance-name[value='']")
     assert bar.is_hidden() and page.locator("select[name$='[layout]']").input_value() == "compact"  # Hall's own value
 
     page.select_option("select[name$='[layout]']", "detailed")
@@ -723,6 +754,19 @@ def test_the_rows_say_in_one_line_what_is_set_and_follow_the_edits(page, server_
     assert summary("heading") == "Shown · Kitchen"
     page.locator(".sheet-row[data-summary=heading] .switch").click()
     assert summary("heading") == "Hidden"
+
+
+def test_typing_in_a_sliders_box_moves_it_and_emptying_the_box_is_auto(page, server_url):
+    open_sheet(page, server_url)
+    page.locator(".sheet-row[data-summary=placement] summary").click()
+    range_, box = page.locator("input[type=range][name$='[width_percent]']"), page.locator(".range-row:has(input[name$='[width_percent]']) .range-number")
+    assert box.input_value() == "" and box.get_attribute("placeholder") == "Auto"
+    box.fill("37")
+    assert range_.input_value() == "37"
+    range_.evaluate("r => { r.value = 50; r.dispatchEvent(new Event('input', {bubbles: true})) }")
+    assert box.input_value() == "50"
+    box.fill("")
+    assert range_.input_value() == "0"
 
 
 def test_the_footer_removes_the_instance_or_uninstalls_the_module_and_the_phone_shows_the_preview_last(page, server_url):
@@ -760,7 +804,7 @@ def test_an_icon_setting_suggests_lucide_names_and_draws_the_one_typed(page, ser
     assert preview.locator("svg").count() == 1  # the saved one, drawn at once
     assert page.locator("#lucide-icons option").count() > 1000
     assert page.locator("#lucide-icons option[value='thermometer-sun']").count() == 1
-    page.click("#icon-test summary")  # the item opens, as when tapped
+    page.click("#icon-test .array-item-summary")  # the item opens, as when tapped
     page.fill("#icon-test [data-icon-input]", "no-such-icon")
     assert "unknown" in preview.get_attribute("class") and preview.locator("svg").count() == 0
     page.fill("#icon-test [data-icon-input]", "thermometer-sun")
@@ -1809,13 +1853,16 @@ def test_a_copy_value_row_follows_its_sibling_field_and_its_switch_and_works_in_
     assert row.is_visible()
 
 
-def test_a_list_rows_header_follows_its_choice_and_its_enabled_switch(page, server_url):
+def test_a_list_rows_header_follows_its_name_or_first_field_and_its_enabled_switch(page, server_url):
     page.goto(f"{server_url}/design#forms")
     page.add_script_tag(url="/static/admin/admin.js")
     row = page.locator(".component-card", has_text="List of Items").locator(".array-item-card").first
     header = lambda: row.locator(".array-item-index-title").text_content()
-    assert header() == "Detailed"  # the first choice box
+    assert header() == "Living room"  # its name first
     row.evaluate("r => r.open = true")
+    row.locator("input[name$='[custom_name]']").evaluate("box => { box.value = ''; box.dispatchEvent(new Event('input', {bubbles: true})); }")
+    assert header() == "sensor.living_room"  # else the first field that says something
+    row.locator("input[name$='[entity_id]']").fill("")
     row.locator("select[name$='[layout]']").select_option("compact")
     assert header() == "Compact"
     # An "enabled" switch (the schema here has none, so one is added by hand) puts " · off" after it

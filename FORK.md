@@ -57,16 +57,7 @@ The token is its own, not the API's: it can do everything the admin page can, so
 
 ## GitHub token
 
-Unauthenticated, GitHub's API allows 60 requests an hour per public IP address, shared by everything on
-the home network; installing a module from GitHub, the update checks (modules, the app from this fork's
-releases, the OS) and the community module list all draw on it. *Settings > GitHub* takes a token of the
-owner's: 5000 an hour. A fine-grained token with public repositories, read-only, and no permissions is enough.
-
-- It is checked with GitHub (`/rate_limit`) before it is saved, and the card shows what is left this hour.
-- It is sent only to `https://api.github.com/` (`github_token.py`: `fetch_json_cached`, the module
-  install's release lookup and the module search); never to a download or any other host, nor along a redirect.
-- An expired or withdrawn token (GitHub answers 401) is left out and the request made again without it.
-- It is a secret in the config: a backup without a password leaves it out (`secret_settings.py`).
+Upstream's since 0.21.6 (*Settings → Developer*); the fork's own card is gone. `set_github_token` saves it as that card does.
 
 ## Releasing the fork
 

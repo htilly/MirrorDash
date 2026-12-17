@@ -11,9 +11,9 @@ mirror's own ones (_keep_this_mirrors_secrets).
 import copy
 
 # The secrets in the config a plain backup leaves out, as (section, key): the admin password's hash and
-# recovery code, the MQTT broker's password, and the Matter pairing code (it lets a phone add the mirror)
+# recovery code, the MQTT broker's password, the Matter pairing code (it lets a phone add the mirror) and the GitHub token
 SECRET_CONFIG_ENTRIES = (("admin_auth", None), ("mqtt", "password"), ("matter", "passcode"), ("matter", "discriminator"),
-                         ("github", "token"))  # fork: the owner's GitHub token (features/github)
+                         ("github", "token"))
 # Setting names that hold a secret even when the schema forgot "format": "password" (the form shows those as
 # typed; mirrordash-sdk validate warns): a backup leaves them out all the same
 SECRET_KEYS = ("api_key", "password", "token", "secret")
