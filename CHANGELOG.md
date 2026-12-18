@@ -12,6 +12,17 @@ There are two kinds of releases:
 ### App
 
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
+
+## [0.23.1-os1] - 2026-12-18
+
+OS image with MirrorDash 0.23.1.
+
+- The screen's start is simpler again: a workaround for a web engine crash with the screen off is gone, now that the engine itself is fixed. Nothing you see changes.
+
+## [0.23.1] - 2026-12-18
+
+### App
+
 - **Notes on a mirror many versions behind** end with a link to all of MirrorDash's releases on GitHub, for the versions the list doesn't reach back to. Links in any update's notes open in a new tab.
 
 ## [0.23.0] - 2026-12-18
