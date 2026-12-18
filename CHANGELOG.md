@@ -11,9 +11,34 @@ There are two kinds of releases:
 
 ### App
 
-- **The clock keeps ticking after *Update All***: updating the clock that came with the image left it at "--:-- Loading...", because its new version lost the right to run its script on the screen. It keeps that right now.
-- **Tell the project how MirrorDash runs on your hardware in a few clicks**: *Report Your Hardware* under *Settings → Updates* opens the hardware report on GitHub with your Pi, its RAM, the screen and the versions filled in, and a list of what the mirror measures (power, temperature, the screen's mode, the network, never its name) to add to. You pick the rest and send it; the mirror sends nothing itself.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
+- **Notes on a mirror many versions behind** end with a link to all of MirrorDash's releases on GitHub, for the versions the list doesn't reach back to. Links in any update's notes open in a new tab.
+
+## [0.23.0] - 2026-12-18
+
+### App
+
+- **Notes for MirrorDash and system updates**: like a module's update, a MirrorDash update and a system update under *Settings → Updates* have a *Notes* button that shows what changed in every version between yours and the new one.
+
+## [0.22.1] - 2026-12-18
+
+### App
+
+- **Tell the project how MirrorDash runs on your hardware in a few clicks**: *Report your hardware* under *Settings → Updates* opens the hardware report on GitHub with your Pi, its RAM, the screen and the versions filled in, and a list of what the mirror measures (power, temperature, the screen's mode, the network, never its name) to add to. You pick the rest and send it; the mirror sends nothing itself.
+- **The clock keeps ticking after *Update All***: updating the clock that came with the image left it at "--:-- Loading...", because its new version lost the right to run its script on the screen. It keeps that right now.
+
+## [0.22.0-os1] - 2026-12-18
+
+OS image with MirrorDash 0.22.0.
+
+- **Security updates**: the screen's web engine is WPE WebKit 2.54.5 (was 2.54.4), and the system has Debian's newest security fixes.
+
+## [0.22.0] - 2026-12-18
+
+### App
+
+- **Long explanations in the settings are short now**: the full text is behind the info button (ⓘ) next to the title, and the switches sit on the right.
+- **The admin page's titles and buttons are in sentence case** and several labels read more plainly (for example *Turn on* and *Reload* under Right now, *New backup*, *Restore from a file*).
 - **The admin page uses names, not codes**: paused modules, the Logs module list, GPIO use and module updates show a module's name instead of its internal id, the temperature, distance and clock settings read in full ("Celsius (°C)"), and indented groups on the Power and Devices pages show their line again.
 - **A module's test version installs from its GitHub address**: an address that ends in a tag, such as `...git@v1.0.0rc1`, installs that version even when the module has no regular release yet.
 - **A module's update notes are shown**: *Notes* on an update shows what changed in each new version, from the module's GitHub releases.
