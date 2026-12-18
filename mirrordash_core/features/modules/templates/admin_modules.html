@@ -1,3 +1,4 @@
+{% from "schema_form.html" import help_button %}
 <!-- Modules tab: where things are on the mirror, what is installed, what can be added -->
 <div class="page-panel active" id="page-panel-modules" role="tabpanel" aria-labelledby="page-tab-modules">
     {% if disk_usage.free_bytes < 500 * 1024 * 1024 %}
@@ -12,8 +13,8 @@
     <div id="modules-live" hx-get="/admin/panels/modules" hx-trigger="refreshModules from:body"
          hx-select="#modules-live" hx-swap="outerHTML" hx-disinherit="*">
         <section class="card">
-            <h2><i class="fas fa-th-large" aria-hidden="true"></i> Your mirror</h2>
-            <p>Tap a module to change it, or switch it off. Drag it to move it, on a phone by its dots.</p>
+            <h2><i class="fas fa-th-large" aria-hidden="true"></i> Your mirror {{ help_button({"title": "Your mirror", "help": "Tap a module to change it, or switch it off. Drag it to move it; on a phone, drag it by its dots."}) }}</h2>
+            <p>Tap a module to change it. Drag to move it.</p>
             {% set interactive = true %}
             {% include "screen_map.html" %}
         </section>
@@ -40,7 +41,7 @@
                             {% if icon_class.startswith('data:') %}<span class="module-svg-icon" style="--icon: url('{{ icon_class }}')"></span>{% else %}<i class="fas {{ icon_class }}"></i>{% endif %}
                         </span>
                         <div class="module-row-main">
-                            <h3 class="module-row-title">{{ title }} <span class="module-row-version">{{ meta.version }}</span></h3>
+                            <h3 class="module-row-title">{{ title }} <span class="module-row-version">{% if meta.version %}v{{ meta.version }}{% endif %}</span></h3>
                             <div class="module-row-status">
                                 <span>
                                     {%- if not meta.instances %}Not on the mirror
@@ -59,7 +60,7 @@
                                     hx-get="/admin/panels/modules/config/{{ name }}{% if first_id %}?instance_id={{ first_id }}{% endif %}"
                                     hx-target="#config-fields-global"
                                     onclick='openConfigureModule({{ name | tojson }})'>
-                                {% if meta.instances %}Settings{% else %}Add to Mirror{% endif %}
+                                {% if meta.instances %}Settings{% else %}Add to mirror{% endif %}
                             </button>
                         </div>
                         <div hidden hx-get="/admin/panels/modules/check-update/{{ name }}" hx-trigger="load"></div>
@@ -74,17 +75,17 @@
     <section class="card" id="add-modules-card">
         <h2><i class="fas fa-plus" aria-hidden="true"></i> Add modules</h2>
         <div hx-get="/admin/panels/modules/discover" hx-trigger="load" hx-swap="outerHTML">
-            <p class="module-list-empty"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading discoverable community modules...</p>
+            <p class="module-list-empty"><i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Loading modules…</p>
         </div>
         <details class="install-url">
-            <summary>Install from a Git URL or folder</summary>
-            <p>Paste the module's Git URL. The repository needs a GitHub Release. A local folder path works too, for development.</p>
+            <summary>Install from a Git URL or folder {{ help_button({"title": "Install from a Git URL or folder", "help": "Paste the module's Git URL. The repository needs a GitHub Release. A local folder path works too, for development."}) }}</summary>
+            <p>Paste the module's Git URL or a local folder path.</p>
             <form class="install-url-form" hx-post="/admin/panels/modules/install" hx-target="#global-status" hx-swap="innerHTML">
                 <input type="text" id="custom-package-name" name="package_name" class="form-control"
                        placeholder="git+https://github.com/you/mirrordash-my-widget.git"
                        aria-label="Git URL or local path of the module" autocomplete="off" required>
                 <button type="submit" id="custom-install-btn" class="btn secondary" hx-disabled-elt="this">
-                    <span class="htmx-indicator"><i class="fas fa-spinner fa-spin"></i> Installing...</span>
+                    <span class="htmx-indicator"><i class="fas fa-spinner fa-spin"></i> Installing…</span>
                     <span class="htmx-normal">Install</span>
                 </button>
             </form>

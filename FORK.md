@@ -5,7 +5,7 @@ A fork of [Menturan/MirrorDash](https://github.com/Menturan/MirrorDash) with two
 | Change | Where | Why |
 | :--- | :--- | :--- |
 | **MCP**: an AI assistant runs the mirror | `mirrordash_core/features/mcp/`, one line in `app.py`, one in `admin_config.html` | Upstream wants no MCP endpoint in the core before 1.0 ([discussion 6](https://github.com/Menturan/MirrorDash/discussions/6)) |
-| **The app updates from this fork's GitHub releases**, not PyPI | `mirrordash_core/features/updates/source.py`, `service.py`, `.github/workflows/fork-release.yml` | PyPI's `mirrordash` is upstream's: the next update would replace the fork |
+| **The app updates from this fork's GitHub releases**, not PyPI | `mirrordash_core/features/updates/source.py`, `service.py`, `notes.py`, `routes.py` (the update's notes), `.github/workflows/fork-release.yml` | PyPI's `mirrordash` is upstream's: the next update would replace the fork |
 
 The OS still comes from upstream: its update bundles are signed with upstream's key, and nothing here changes the OS.
 
