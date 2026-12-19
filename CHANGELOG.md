@@ -12,6 +12,7 @@ There are two kinds of releases:
 ### App
 
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
+- **A turned screen stays turned after a restart at night**: a mirror that restarted while its screen was off by the schedule, as after an automatic system update, came on unturned in the morning. The rotation and resolution are now set each time the screen comes on.
 - **Notes on a mirror many versions behind** end with a link to all of MirrorDash's releases on GitHub, for the versions the list doesn't reach back to. Links in any update's notes open in a new tab.
 
 ## [0.23.0] - 2026-12-18
