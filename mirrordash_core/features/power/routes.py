@@ -58,6 +58,7 @@ async def get_panel_power(request: Request):
     hours_list = list(range(1, 13)) if time_format == "12h" else list(range(0, 24))
     minutes_list = list(range(0, 60))
 
+    from mirrordash_core.features.camera.link import camera_enabled
     from mirrordash_core.features.hardware.devices import (
         DEVICE_TYPES,
         PRESENCE_TYPES,
@@ -68,7 +69,8 @@ async def get_panel_power(request: Request):
         name="admin_power.html",
         context={
             "presence_sensors": [f"{DEVICE_TYPES[device['type']]['label']} on GPIO {device['pin']}"
-                                 for device in get_devices(config.get("system", {})) if device["type"] in PRESENCE_TYPES],
+                                 for device in get_devices(config.get("system", {})) if device["type"] in PRESENCE_TYPES]
+                                + (["Camera"] if camera_enabled(config) else []),
             "settings": settings,
             "time_format": time_format,
             "start_h": start_h,

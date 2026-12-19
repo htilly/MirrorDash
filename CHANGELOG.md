@@ -13,6 +13,11 @@ There are two kinds of releases:
 
 - **A turned screen stays turned after a restart at night**: a mirror that restarted while its screen was off by the schedule, as after an automatic system update, came on unturned in the morning. The rotation and resolution are now set each time the screen comes on.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
+- **A Raspberry Pi camera** wakes the screen like a motion sensor and recognises the people you add, under *Hardware → Camera*. Modules can show something for whoever stands in front of the mirror, and Home Assistant gets a *Person* sensor. No picture is saved or leaves the mirror, and the camera is off in privacy mode. Needs the next OS image; face recognition needs a Pi 4 or 5.
+
+### OS image
+
+- **The camera works**: the image keeps Raspberry Pi's camera software and adds the camera service with face recognition (OpenCV), for *Hardware → Camera*.
 
 ## [0.23.1-os1] - 2026-12-18
 

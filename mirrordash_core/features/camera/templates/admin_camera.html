@@ -1,0 +1,62 @@
+<!-- Camera card (Hardware tab, ARCHITECTURE #71). Re-rendered after every change, and every few seconds while
+     the camera service is starting (until it has said whether it sees a camera). -->
+<section class="card" id="camera-card" style="margin-top: 24px;"
+         {% if enabled and link.camera_found is none %}hx-get="/admin/panels/system/camera" hx-trigger="load delay:3s" hx-swap="outerHTML"{% endif %}>
+    <h2><i class="fas fa-camera" aria-hidden="true"></i> Camera</h2>
+    <p class="panel-subtitle">A Raspberry Pi camera on the camera connector notices motion and recognises the people you add. It wakes the screen like a motion sensor, tells modules who is in front of the mirror, and shows it in Home Assistant (MQTT). No picture is saved or leaves the mirror, and the camera is off in privacy mode.</p>
+
+    <div class="form-group" style="margin: 0;">
+        <div class="form-label-desc" style="margin-bottom: 8px;">
+            <label for="camera-enabled" style="font-weight: 500; font-size: 0.9rem; color: white;">Camera</label>
+            <p class="field-description" style="font-size: 0.75rem; color: var(--text-muted); margin: 0;">Recognising faces needs a Raspberry Pi 4 or 5, and uses about 100 MB of memory while on.</p>
+        </div>
+        <label class="switch">
+            <input type="checkbox" id="camera-enabled" {% if enabled %}checked{% endif %}
+                   hx-post="/admin/panels/system/camera/{{ 'off' if enabled else 'on' }}" hx-trigger="change"
+                   hx-target="#camera-card" hx-swap="outerHTML" hx-disabled-elt="this"
+                   hx-on::response-error="this.checked = !this.checked">
+            <span class="slider round"></span>
+        </label>
+    </div>
+
+    {% if enabled %}
+    <p style="font-size: 0.85rem; margin: 14px 0 0 0;" role="status">
+        {% if link.camera_found is none %}<i class="fas fa-spinner fa-spin" aria-hidden="true"></i> Starting…
+        {% elif not link.camera_found %}<i class="fas fa-triangle-exclamation" aria-hidden="true"></i> No camera found. Shut the mirror down, check that the ribbon cable is in the connector marked CAMERA (contacts facing the HDMI ports), and start it again.
+        {% elif link.person %}<i class="fas fa-circle-check" aria-hidden="true"></i> Sees {{ "someone it doesn't know" if link.person == "unknown" else link.person }}.
+        {% else %}<i class="fas fa-circle-check" aria-hidden="true"></i> Ready.{% endif %}
+    </p>
+
+    {% if link.camera_found and link.faces_available %}
+    <div style="padding-top: 16px; margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.05);">
+        <div style="font-weight: 500; font-size: 0.9rem; color: white; margin-bottom: 8px;">People</div>
+        {% for name in link.people %}
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 6px 0;">
+            <span>{{ name }}</span>
+            <button type="button" class="btn danger btn-sm"
+                    hx-post="/admin/panels/system/camera/people/remove" hx-vals='{{ {"name": name} | tojson }}'
+                    hx-target="#camera-card" hx-swap="outerHTML" hx-disabled-elt="this"
+                    hx-confirm="Remove {{ name }}? The mirror forgets their face.">
+                <i class="fas fa-trash-alt" aria-hidden="true"></i> Remove
+            </button>
+        </div>
+        {% else %}
+        <p class="field-description" style="font-size: 0.75rem; color: var(--text-muted); margin: 0 0 8px 0;">Nobody yet.</p>
+        {% endfor %}
+
+        <form hx-post="/admin/panels/system/camera/people/add" hx-target="#camera-card" hx-swap="outerHTML"
+              style="display: grid; gap: 10px; margin-top: 10px;">
+            <label for="camera-person-name" style="font-size: 0.8rem; color: white;">Add a person: they stand in front of the mirror, facing it, then press Add. It takes a few seconds.</label>
+            <input type="text" id="camera-person-name" name="name" class="form-control" required maxlength="{{ name_max }}" autocomplete="off" placeholder="Name">
+            <div>
+                <button type="submit" class="btn primary" hx-disabled-elt="this">
+                    <i class="fas fa-user-plus" aria-hidden="true"></i> Add
+                </button>
+            </div>
+        </form>
+    </div>
+    {% elif link.camera_found %}
+    <p class="field-description" style="font-size: 0.75rem; color: var(--text-muted); margin: 8px 0 0 0;">Face recognition isn't available on this mirror's OS image: the camera notices motion only.</p>
+    {% endif %}
+    {% endif %}
+</section>
