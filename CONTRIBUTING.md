@@ -41,20 +41,18 @@ MIRRORDASH_DEV=1 uv run python -m mirrordash_core.main
 uv run pytest -q                            # everything, a few seconds
 uvx ruff check --fix                        # lint (rules in pyproject.toml); CI runs it too
 uv run playwright install chromium webkit   # once, for the browser tests (Linux: add --with-deps, it asks for sudo)
-uv run pytest tests/test_visual_admin.py    # admin page in Chromium, the mirror's pages in WebKit (like the Pi's WPE WebKit)
+uv run pytest tests/test_visual_*.py        # admin page in Chromium, the mirror's pages in WebKit (like the Pi's WPE WebKit)
 ```
 
 Logic that isn't trivial gets one small test that fails if the logic breaks.
 
 ## How we work
 
-- **Less is more.** Reuse what's already here, then the standard library, and only then write new code. No new dependency without a good reason. The full list is in [AGENTS.md](AGENTS.md).
+- **Less is more.** Reuse what's already here, then the standard library, and only then write new code. The ladder is in [AGENTS.md](AGENTS.md).
 - **Follow the look.** Everything in [DESIGN.md](DESIGN.md) applies to both the mirror and the admin page.
 - **Know the history.** Read [ARCHITECTURE.md](ARCHITECTURE.md) before you change how something works, and add a decision there when you make one.
-- **Mind the Pi.** The root is read-only on the Pi, so data goes in `~/.mirrordash`. A new `sudo` command also needs a line in `/etc/sudoers.d/mirrordash` (`scripts/image/rootfs/etc/sudoers.d/mirrordash`). Everything the OS image installs as it is lives under `scripts/image/rootfs/`, at its path on the mirror.
-- **Commits** follow `type(scope): what changed` (`fix(admin): …`, `feat(kiosk): …`, `docs: …`). Anything a user notices also gets a line in [CHANGELOG.md](CHANGELOG.md) under *Unreleased*.
-
-The detailed rules are in `.agents/rules/`.
+- **Code, commit and sudo rules** (the read-only root, a new `sudo` command, `type(scope): …` commits) are in `.agents/rules/coding_rules.md`; the rest of the rules are in the other files there.
+- **Anything a user notices** also gets a line in [CHANGELOG.md](CHANGELOG.md) under *Unreleased* ([how](RELEASING.md#writing-the-changelog)).
 
 ## License of contributions
 
