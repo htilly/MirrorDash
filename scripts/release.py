@@ -241,6 +241,27 @@ def watch(workflow, sha, since):
     return run_id
 
 
+def wait_for_index(version, timeout=600):
+    """Wait until PyPI's simple index, the one uv installs from, lists the version. Its JSON API (the mirror's
+    update check) shows a new version first; a mirror that installed in between got "no version of
+    mirrordash==X" (2026-12-18, 51 s after the upload)."""
+    if DRY:
+        print(f"  [dry run] wait until pypi.org/simple lists mirrordash {version}")
+        return
+    request = urllib.request.Request("https://pypi.org/simple/mirrordash/",
+                                     headers={"Accept": "application/vnd.pypi.simple.v1+json", "Cache-Control": "no-cache"})
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                if version in json.load(answer).get("versions", []):
+                    return
+        except OSError:
+            pass
+        time.sleep(10)
+    die(f"PyPI's simple index still doesn't list {version} after {timeout // 60} minutes; mirrors can't install it yet")
+
+
 def now():
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -390,16 +411,17 @@ def release_app(test):
     run("gh", "release", "create", tag, "--target", sha, "--title", tag, "--notes", notes,
         *(["--prerelease"] if test else []), change=True)
     watch("publish.yml", sha, started)
+    wait_for_index(version)
     print(f"\n  {tag} is on PyPI.")
     if test:
-        print("  On your test mirror: turn on Settings → Test versions, then Check for Updates.")
+        print("  On your test mirror: turn on Settings → Updates → Test versions, then Check for updates.")
         print("  When it's good, run this again and choose 2 to release it for everyone.")
 
 
 def build_test_image():
     """Step 3: CI builds the OS image and its update bundle and publishes them as a test version, a
-    GitHub pre-release vX.Y.Z-osN. Mirrors with Test versions on are offered it under Settings → Check
-    for Updates, like a test version of the app; nothing is downloaded to this computer unless you want
+    GitHub pre-release vX.Y.Z-osN. Mirrors with Test versions on are offered it under Settings → Updates →
+    Check for updates, like a test version of the app; nothing is downloaded to this computer unless you want
     to flash a card. Step 4 then turns that same pre-release into the release."""
     core = current_version()
     if "rc" in core:
@@ -424,7 +446,7 @@ def build_test_image():
     (TEST_IMAGE_DIR / "run.json").write_text(json.dumps(
         {"run_id": run_id, "sha": sha, "core_version": core, "tag": tag}, indent=2))
     print(f"\n  {tag} is published as a test version (a pre-release on GitHub).")
-    print("  On a mirror with Test versions on: Settings → Check for Updates → Install System Update.")
+    print("  On a mirror with Test versions on: Settings → Updates → Check for updates → Install system update.")
     if ask("  Download the image too, to flash a card? [y/N] ").lower() == "y":
         target = TEST_IMAGE_DIR / run_id
         download_image(tag, target)
@@ -466,7 +488,7 @@ def release_image():
     commit_and_push(f"chore: release {tag}", "CHANGELOG.md")
     notes = changelog_section(version) + f"\n\nImage built from {built['sha'][:7]} (Actions run {built['run_id']})."
     run("gh", "release", "edit", tag, "--prerelease=false", "--latest", "--title", tag, "--notes", notes, change=True)
-    print(f"\n  {tag} is released: every mirror is offered it under Settings → Check for Updates.")
+    print(f"\n  {tag} is released: every mirror is offered it under Settings → Updates → Check for updates.")
 
 
 def main():

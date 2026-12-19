@@ -63,7 +63,7 @@ def details(model: str, ram: str, screen: dict, facts: dict) -> str:
                                                       screen.get("mode"), screen.get("rotation")) if part)
              if screen else "", *(f"{key}: {value}" for key, value in facts.items() if value)]
     lines = [line for line in lines if line]
-    return "From the mirror (Report Your Hardware):\n" + "\n".join(f"- {line}" for line in lines) if lines else ""
+    return "From the mirror (Report your hardware):\n" + "\n".join(f"- {line}" for line in lines) if lines else ""
 
 
 def form_url(model: str, meminfo: str, randr: str, versions: str, facts: dict) -> str:
@@ -109,7 +109,7 @@ if __name__ == "__main__":  # the check: python -m mirrordash_core.features.sett
     assert query["title"] == ["[Hardware] Raspberry Pi 3 Model B Rev 1.2, Samsung Electric Company S24D300"]
     assert query["ram"] == ["1 GB"] and query["screen"] == ["Samsung Electric Company S24D300"]
     assert "H4ZH" not in str(query) and query["version"] == ["0.21.5"]
-    assert query["problems"] == ["\n\nFrom the mirror (Report Your Hardware):\n- Pi: Raspberry Pi 3 Model B Rev 1.2, 1 GB\n"
+    assert query["problems"] == ["\n\nFrom the mirror (Report your hardware):\n- Pi: Raspberry Pi 3 Model B Rev 1.2, 1 GB\n"
                                  "- Screen: Samsung Electric Company S24D300 on HDMI-A-1, 1920x1080 @ 60 Hz, rotated left\n"
                                  "- Power: no under-voltage since boot"]
     query = parse_qs(urlparse(form_url("", "MemTotal: 3900000 kB", "", "x", {})).query)

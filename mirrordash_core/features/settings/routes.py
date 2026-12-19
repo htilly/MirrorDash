@@ -213,6 +213,6 @@ async def factory_reset(confirm: str = Form("")):
         return notify("Type RESET to reset the mirror.", "error")
 
     logger.warning("Factory reset requested from the admin page")
-    return job_response(start_job(reset_mirror), "Resetting the Mirror",
+    return job_response(start_job(reset_mirror), "Resetting the mirror",
                         "Deleting everything and restarting. Then set the mirror up again from its own screen.",
                         "The mirror has started over. Set it up again from its own screen.")
