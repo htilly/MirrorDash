@@ -83,6 +83,36 @@ async def test_the_screen_comes_on_with_its_saved_rotation_and_resolution():
             run.assert_awaited_once_with(*screen, "--off")
 
 
+@pytest.mark.asyncio
+async def test_a_lit_screen_that_lost_its_rotation_is_turned_back_but_not_forever(monkeypatch):
+    from mirrordash_core.features.hardware import display
+    shown = {"transform": "normal", "enabled": "yes"}
+    sent = []
+
+    async def run(*command):
+        if command == ("wlr-randr",):
+            return 0, "HDMI-A-1 \"Samsung\"\n  Enabled: {enabled}\n  Transform: {transform}\n".format(**shown), ""
+        sent.append(command)
+        return 0, "", ""
+
+    monkeypatch.setattr(display, "run_command", run)
+    monkeypatch.setattr(display, "load_config", lambda: {"system": {"rotation": "left"}})
+    monkeypatch.setattr(display, "_restore_tries", 0)
+    await display.restore_screen_settings()
+    assert sent == [("wlr-randr", "--output", "HDMI-A-1", "--transform", "90")]
+    shown["transform"] = "90"
+    await display.restore_screen_settings()
+    assert len(sent) == 1  # as saved: left alone
+    shown["transform"] = "normal"  # lost again, and this time it doesn't take it
+    for _ in range(10):
+        await display.restore_screen_settings()
+    assert len(sent) == 1 + display.RESTORE_TRIES
+    shown["enabled"] = "no"
+    monkeypatch.setattr(display, "_restore_tries", 0)
+    await display.restore_screen_settings()
+    assert len(sent) == 1 + display.RESTORE_TRIES  # a screen that is off isn't set
+
+
 def test_a_screen_is_as_saved_only_with_its_rotation_and_any_mode_for_auto():
     from mirrordash_core.features.hardware.display import _wayland_screen_is
     block = "HDMI-A-1\n  Modes:\n    1280x720 px, 60.000000 Hz (current)\n  Transform: 270"

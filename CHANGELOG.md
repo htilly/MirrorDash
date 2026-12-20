@@ -11,6 +11,7 @@ There are two kinds of releases:
 
 ### App
 
+- **A turned screen turns back by itself**: the screen could lose its rotation after it came on in the morning, and the picture lay on its side until the rotation was saved again. The mirror now looks at the screen every few seconds and turns it back.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
 
 ## [0.24.0] - 2026-12-19

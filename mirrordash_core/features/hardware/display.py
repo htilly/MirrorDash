@@ -20,6 +20,9 @@ COMMON_RESOLUTIONS = ["1920x1080", "1280x720", "1024x768", "800x600", "1080x1920
 ALSA_VOLUME_CONTROLS = ["Master", "PCM", "Speaker", "HDMI", "Headphone", "Audio Out"]  # PCM: the Pi's 3.5 mm jack
 # The admin page's rotation names as wlr-randr's --transform values
 WAYLAND_TRANSFORM_FOR_ROTATION = {"normal": "normal", "left": "90", "inverted": "180", "right": "270"}
+# Times in a row the rotation and resolution are set on a screen that doesn't show them: one that can't
+# (a resolution it doesn't have) isn't set, with a flicker, every few seconds
+RESTORE_TRIES = 3
 # At boot the settings are applied while the compositor may still be starting: wait this long for it
 SECONDS_TO_WAIT_FOR_WAYLAND = 60
 
@@ -179,9 +182,32 @@ async def _apply_wayland_rotation_and_resolution(rotation: str, resolution: str)
             await asyncio.sleep(1)
 
 
+_restore_tries = 0  # how many times in a row restore_screen_settings found the screen wrong
+
+
+async def restore_screen_settings() -> None:
+    """Set the saved rotation and resolution again if the lit Wayland screen shows others. The compositor
+    forgets them when the screen's connection comes and goes (a monitor waking up, its cable), and one that
+    was off when the app started (a restart at night) didn't take them. Only when it differs: setting them
+    again can make the screen flicker (system_settings.py)."""
+    global _restore_tries
+    block = _first_block((await run_command("wlr-randr"))[1])
+    if not re.search(r"^\s+Enabled: yes", block, re.MULTILINE):
+        return
+    system = load_config().get("system", {})
+    rotation, resolution = system.get("rotation", "normal"), system.get("resolution", "auto")
+    if _wayland_screen_is(block, rotation, resolution):
+        _restore_tries = 0
+    elif _restore_tries < RESTORE_TRIES:
+        _restore_tries += 1
+        logger.warning("The screen doesn't show the saved rotation or resolution: setting them again")
+        await _configure_wayland_screen(block.split()[0], rotation, resolution)
+
+
 async def set_screen_power(on: bool) -> bool:
     """Turn the screen on or off with the first tool that works: wlr-randr (the mirror's Wayland),
     xset or xrandr (X11), or vcgencmd (a Pi's older firmware)."""
+    global _restore_tries
     logger.info(f"Setting screen power state: {'on' if on else 'off'}")
 
     wayland_screen = await _first_wayland_screen()
@@ -192,12 +218,9 @@ async def set_screen_power(on: bool) -> bool:
             logger.warning(f"wlr-randr couldn't set {wayland_screen} {switch}: {error_output.strip()}")
             return False
         logger.info(f"Set wlr-randr output {wayland_screen} to {switch}")
-        if on:  # a screen that was off when the app started (a restart at night) didn't take them
-            system = load_config().get("system", {})
-            rotation, resolution = system.get("rotation", "normal"), system.get("resolution", "auto")
-            # Only when the screen differs: setting it again can make it flicker (system_settings.py)
-            if not _wayland_screen_is(_first_block((await run_command("wlr-randr"))[1]), rotation, resolution):
-                await _configure_wayland_screen(wayland_screen, rotation, resolution)
+        if on:
+            _restore_tries = 0
+            await restore_screen_settings()
         return True
 
     if (await run_command("xset", "dpms", "force", "on" if on else "off"))[0] == 0:
