@@ -11,11 +11,16 @@ There are two kinds of releases:
 
 ### App
 
+- **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
+
+## [0.24.0] - 2026-12-19
+
+### App
+
+- **Warnings can take the news' place**: for modules that take turns, *When it has something to show* chooses whether a module shares the place with the others or is the only one shown until it has nothing more to show.
 - **Cards load faster on a home network with IPv6**: a module could wait 10 seconds or more for every address it looked up before its card was shown. It now takes the way that works first.
 - **An updated clock is really the one that runs**: the clock comes with the OS image, and that version kept running after a newer one was installed, while the settings showed the new one's choices.
-- **Warnings can take the news' place**: for modules that take turns, *When it has something to show* chooses whether a module shares the place with the others or is the only one shown until it has nothing more to show.
-- **A turned screen stays turned after a restart at night**: a mirror that restarted while its screen was off by the schedule, as after an automatic system update, came on unturned in the morning. The rotation and resolution are now set each time the screen comes on.
-- **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
+- **A turned screen stays turned after a restart at night**: a mirror that restarted while its screen was off by the schedule, as after an automatic system update, came on unturned in the morning. The rotation and resolution are now checked each time the screen comes on, and set again only when they differ.
 
 ## [0.23.1-os1] - 2026-12-18
 
