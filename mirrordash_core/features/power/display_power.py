@@ -34,7 +34,10 @@ from fastapi import HTTPException
 
 from mirrordash_core.config import load_config
 from mirrordash_core.features.hardware.cec import set_tv_power
-from mirrordash_core.features.hardware.display import set_screen_power
+from mirrordash_core.features.hardware.display import (
+    restore_screen_settings,
+    set_screen_power,
+)
 from mirrordash_core.features.power.wake_fade import fade_message, rest_wait
 from mirrordash_core.features.video import playback
 from mirrordash_core.forms import DAYS
@@ -93,6 +96,9 @@ def scheduled_out(config: dict, now: datetime) -> list[str]:
 
 class DisplayPowerManager:
     RETRY_AFTER_FAILURE = 30.0  # seconds; e.g. no wlr-randr on a development machine
+    # Seconds between looks at the lit screen's rotation. ponytail: polled, as nothing tells the app when the
+    # compositor forgets it; kanshi (in the OS image) would set it the moment the screen comes back
+    CHECK_SCREEN_EVERY = 5.0
 
     def __init__(self):
         self.task: asyncio.Task | None = None
@@ -102,6 +108,7 @@ class DisplayPowerManager:
         self.last_base: bool | None = None  # what the base mode said last time: on or off
         self.was_present = False
         self.scheduled_out: list[str] | None = None  # the instances the modules' schedules hid last pass
+        self.next_screen_check = 0.0  # time.monotonic()
         self.changed = asyncio.Event()
         self.resting = False  # the cards are faded out, or fading, for a screen that goes off (wake_fade.py)
         self.awake = asyncio.Event()  # set while the screen is on; modules' fetch_json waits on it
@@ -186,6 +193,9 @@ class DisplayPowerManager:
                     logger.info(f"Turning the screen {'on' if desired else 'off'}.")
                     if not await self.set_state(desired):
                         await asyncio.sleep(self.RETRY_AFTER_FAILURE)
+                elif self.is_on and time.monotonic() >= self.next_screen_check:
+                    self.next_screen_check = time.monotonic() + self.CHECK_SCREEN_EVERY
+                    await restore_screen_settings()
                 # Re-check every second, or right away when a command arrives
                 self.changed.clear()
                 try:
