@@ -189,7 +189,7 @@ async def restore_screen_settings() -> None:
     """Set the saved rotation and resolution again if the lit Wayland screen shows others. The compositor
     forgets them when the screen's connection comes and goes (a monitor waking up, its cable), and one that
     was off when the app started (a restart at night) didn't take them. Only when it differs: setting them
-    again can make the screen flicker (system_settings.py)."""
+    again, and the screen off and on, makes it flicker (system_settings.py)."""
     global _restore_tries
     block = _first_block((await run_command("wlr-randr"))[1])
     if not re.search(r"^\s+Enabled: yes", block, re.MULTILINE):
@@ -201,7 +201,12 @@ async def restore_screen_settings() -> None:
     elif _restore_tries < RESTORE_TRIES:
         _restore_tries += 1
         logger.warning("The screen doesn't show the saved rotation or resolution: setting them again")
-        await _configure_wayland_screen(block.split()[0], rotation, resolution)
+        screen = block.split()[0]
+        await _configure_wayland_screen(screen, rotation, resolution)
+        # The page's fullscreen window keeps the size of the wrong rotation (squeezed, cut off, 2026-12-21);
+        # the screen off and on again gives it the right one, as a reload doesn't
+        for switch in ("--off", "--on"):
+            await run_command("wlr-randr", "--output", screen, switch)
 
 
 async def set_screen_power(on: bool) -> bool:
