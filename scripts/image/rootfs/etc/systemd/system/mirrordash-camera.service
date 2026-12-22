@@ -1,0 +1,42 @@
+[Unit]
+Description=MirrorDash camera (motion and faces, ARCHITECTURE #71)
+# Not enabled: the core starts it when Hardware > Camera is on (features/camera): /etc forgets `systemctl enable`
+After=mirrordash.service
+Requires=mirrordash.service
+
+[Service]
+Type=simple
+# The one user that may open the camera (the video group); the core (pi) only hears what it saw, over the socket
+User=mirrordash-camera
+Group=mirrordash-camera
+SupplementaryGroups=video
+RuntimeDirectory=mirrordash-camera
+RuntimeDirectoryMode=0755
+# The faces file: the service's own, outside data/ (a backup never carries faces); a factory reset deletes it
+ExecStartPre=+/usr/bin/install -d -o mirrordash-camera -g mirrordash-camera -m 0700 /storage/mirrordash/camera
+ExecStart=/opt/mirrordash-camera/venv/bin/python -I /opt/mirrordash-camera/mirrordash_camera.py
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+# No network (the core's Unix socket is a file), nothing written but its folder, only the camera's devices.
+# ponytail: the device list is what libcamera opens on a Pi 4 (unicam, the ISP, its media nodes, buffers from
+# dma_heap); a Pi 5's camera front end is video4linux and media too
+PrivateNetwork=yes
+# AF_NETLINK: libcamera watches udev for cameras coming and going
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+ProtectSystem=strict
+ReadWritePaths=/storage/mirrordash/camera
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+DevicePolicy=closed
+DeviceAllow=char-video4linux rw
+DeviceAllow=char-media rw
+DeviceAllow=char-dma_heap rw
+MemoryMax=300M
