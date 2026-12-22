@@ -71,7 +71,8 @@ async def test_the_screen_comes_on_with_its_saved_rotation_and_resolution():
                                   f"  Transform: {transform}\nDP-1 \"Other\"\n  Transform: 90\n", "")
     saved = {"system": {"rotation": "left", "resolution": "1920x1080"}}
     screen = ("wlr-randr", "--output", "HDMI-A-1")
-    for shown, sent in (("normal", [(*screen, "--transform", "90", "--mode", "1920x1080")]), ("90", [])):
+    turned = [(*screen, "--transform", "90", "--mode", "1920x1080"), (*screen, "--off"), (*screen, "--on")]
+    for shown, sent in (("normal", turned), ("90", [])):
         run = AsyncMock(side_effect=lambda *args, shown=shown: randr(shown) if args == ("wlr-randr",) else (0, "", ""))
         with patch("mirrordash_core.features.hardware.display._first_wayland_screen", AsyncMock(return_value="HDMI-A-1")), \
              patch("mirrordash_core.features.hardware.display.load_config", return_value=saved), \
@@ -99,18 +100,20 @@ async def test_a_lit_screen_that_lost_its_rotation_is_turned_back_but_not_foreve
     monkeypatch.setattr(display, "load_config", lambda: {"system": {"rotation": "left"}})
     monkeypatch.setattr(display, "_restore_tries", 0)
     await display.restore_screen_settings()
-    assert sent == [("wlr-randr", "--output", "HDMI-A-1", "--transform", "90")]
+    screen = ("wlr-randr", "--output", "HDMI-A-1")
+    # set again, then off and on: only that gives the page's window the turned size
+    assert sent == [(*screen, "--transform", "90"), (*screen, "--off"), (*screen, "--on")]
     shown["transform"] = "90"
     await display.restore_screen_settings()
-    assert len(sent) == 1  # as saved: left alone
+    assert len(sent) == 3  # as saved: left alone
     shown["transform"] = "normal"  # lost again, and this time it doesn't take it
     for _ in range(10):
         await display.restore_screen_settings()
-    assert len(sent) == 1 + display.RESTORE_TRIES
+    assert len(sent) == 3 * (1 + display.RESTORE_TRIES)
     shown["enabled"] = "no"
     monkeypatch.setattr(display, "_restore_tries", 0)
     await display.restore_screen_settings()
-    assert len(sent) == 1 + display.RESTORE_TRIES  # a screen that is off isn't set
+    assert len(sent) == 3 * (1 + display.RESTORE_TRIES)  # a screen that is off isn't set
 
 
 def test_a_screen_is_as_saved_only_with_its_rotation_and_any_mode_for_auto():
