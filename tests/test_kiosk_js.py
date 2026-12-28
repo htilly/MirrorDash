@@ -33,6 +33,16 @@ def test_static_js_files_served(client):
     assert resp.status_code == 200
     assert 'lucide' in resp.text
 
+def test_an_emoji_has_a_font_after_the_text_fonts(client):
+    """The OS image has no emoji font: an emoji in a calendar event was an empty box."""
+    css = client.get('/static/fonts/inter.css').text
+    assert "font-family: 'Noto Color Emoji'" in css
+    font = client.get('/static/fonts/NotoColorEmoji.woff2')
+    assert font.status_code == 200 and font.content[:4] == b'wOF2'
+    # Last in both stacks (the page's and a module's shadow root), so ordinary text keeps its own fonts
+    assert "sans-serif, 'Noto Color Emoji';" in client.get('/static/style.css').text
+    assert 'sans-serif, "Noto Color Emoji";' in client.get('/static/js/kiosk/design-tokens.js').text
+
 def test_health_is_readable_from_the_start_page(client):
     """loading.html runs from file:// and fetches /health: without this header it never leaves."""
     assert client.get('/health').headers['access-control-allow-origin'] == '*'

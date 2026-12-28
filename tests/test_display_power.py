@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, time, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -233,3 +234,23 @@ def test_power_form_saves_wake_settings():
             "timeout_minutes": 3, "extend": False, "presence": True}
     finally:
         app.dependency_overrides.clear()
+
+
+def test_the_lit_screens_rotation_is_looked_at_again_and_again_and_a_dark_ones_never():
+    """A lit screen was found unturned hours after its rotation was set (2026-12-20)."""
+    async def looks(on: bool) -> int:
+        manager = DisplayPowerManager()
+        manager.is_on, manager.CHECK_SCREEN_EVERY = on, 0.0
+        look = AsyncMock()
+        with patch("mirrordash_core.features.power.display_power.restore_screen_settings", look), \
+             patch("mirrordash_core.features.power.display_power.load_config", return_value={}), \
+             patch.object(manager, "_send_schedules", AsyncMock()), patch.object(manager, "desired_state", return_value=on):
+            await manager.start()
+            for _ in range(3):
+                manager.changed.set()  # the loop's next turn now, not in a second
+                await asyncio.sleep(0.01)
+            await manager.stop()
+        return look.await_count
+
+    assert asyncio.run(looks(True)) >= 2
+    assert asyncio.run(looks(False)) == 0

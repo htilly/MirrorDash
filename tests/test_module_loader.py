@@ -94,11 +94,13 @@ def test_the_standard_settings_are_the_final_keys_each_in_a_section():
 
     properties = STANDARD_SCHEMA["properties"]
     assert list(properties) == ["instance_name", "position", "width_percent", "height_percent", "opacity_percent",
-                                "overflow", "show_header", "heading", "show_in_privacy", "schedule", "carousel_group", "carousel_interval"]
+                                "overflow", "show_header", "heading", "show_in_privacy", "schedule", "carousel_group", "carousel_interval",
+                                "carousel_mode"]
     assert {key: prop["section"] for key, prop in properties.items()} == {
         "instance_name": "name", "position": "placement", "width_percent": "placement", "height_percent": "placement",
         "opacity_percent": "placement", "overflow": "placement", "show_header": "heading", "heading": "heading", "show_in_privacy": "when",
-        "schedule": "when", "carousel_group": "when", "carousel_interval": "when"}
+        "schedule": "when", "carousel_group": "when", "carousel_interval": "when",
+        "carousel_mode": "when"}
     assert (properties["width_percent"]["min_label"], properties["width_percent"]["unit"]) == ("Auto", "%")
     overflow = properties["overflow"]
     assert (overflow["enum"], overflow["enum_titles"], overflow["default"], overflow["title"]) == (
@@ -134,13 +136,14 @@ def test_placement_gives_the_new_keys_with_the_modules_defaults():
     from mirrordash_core.features.modules.client import PLACEMENT_KEYS, placement
 
     assert placement({}, "w") == {"position": "middle_center", "module": "w", "carousel_group": None, "carousel_interval": 15,
-                                  "width_percent": 0, "height_percent": 0, "opacity_percent": 100, "overflow": "scroll",
+                                  "carousel_mode": "turns", "width_percent": 0, "height_percent": 0, "opacity_percent": 100, "overflow": "scroll",
                                   "preferred_width": None, "show_in_privacy": False}
     schema = {"properties": {"overflow": {"default": "fade"}, "opacity_percent": {"default": 80}}}
     assert placement({}, "w", schema)["overflow"] == "fade" and placement({}, "w", schema)["opacity_percent"] == 80
     saved = placement({"overflow": "scroll", "opacity_percent": 60, "position": "top_left"}, "w", schema)
     assert (saved["overflow"], saved["opacity_percent"], saved["position"]) == ("scroll", 60, "top_left")  # saved wins
     assert {"width_percent", "height_percent", "opacity_percent", "overflow"} <= PLACEMENT_KEYS
+    assert placement({"carousel_mode": "only"}, "w")["carousel_mode"] == "only" and "carousel_mode" in PLACEMENT_KEYS
     assert not {"max_width", "max_height", "z_index", "opacity"} & PLACEMENT_KEYS
 
 
@@ -185,6 +188,28 @@ def test_the_core_finds_a_modules_files_without_running_its_code(tmp_path, monke
     assert schema["title"] == "Untouched" and schema["icon"].startswith("data:image/svg+xml;base64,")
     assert load_translations(package_dir(ep), "sv") == {"title": "Untouched"}
     assert "md_untouched" not in sys.modules
+
+
+def test_an_installed_module_runs_instead_of_an_older_one_in_the_cores_venv(tmp_path):
+    """The image's clock lies in the core's venv: a newer one, installed in a folder of its own, is the one that
+    runs and the one an update checks, while its copy of a package the core has shadows nothing."""
+    import subprocess
+    import sys
+
+    from mirrordash_core.features.modules.host import CHECK
+    venv, folder = tmp_path / "venv", tmp_path / "folder"
+    for place, name in ((venv, "old"), (folder, "new")):
+        (place / "md_clocky").mkdir(parents=True)
+        (place / "md_clocky" / "__init__.py").write_text("")
+        (place / "md_clocky" / "plugin.py").write_text(f"import md_dep\nprint({name!r}, md_dep.WHOSE)\nclass Module: pass")
+        (place / "md_dep.py").write_text(f"WHOSE = {name!r}")
+        info = place / "md_clocky-1.0.dist-info"
+        info.mkdir()
+        (info / "METADATA").write_text("Metadata-Version: 2.1\nName: md_clocky\nVersion: 1.0\n")
+        (info / "entry_points.txt").write_text("[mirrordash.modules]\nmd_clocky = md_clocky.plugin:Module\n")
+    result = subprocess.run([sys.executable, "-c", f"import sys; sys.path.insert(0, {str(venv)!r}); {CHECK}",
+                             str(folder), "md_clocky"], capture_output=True, text=True, timeout=30)
+    assert result.stdout == "new old\n", result.stderr
 
 
 def test_admin_forms_escape_what_a_module_schema_says():
@@ -525,7 +550,7 @@ async def test_a_module_with_only_render_is_shown_every_interval_and_when_change
     loader = ModuleLoader(FakeLink())
     entry_point = MagicMock()
     entry_point.load.return_value = RenderOnly
-    with patch("mirrordash_core.features.modules.loader.module_folder", return_value=None), \
+    with patch("mirrordash_core.features.modules.plugin_class.module_folder", return_value=None), \
          patch("mirrordash_core.features.modules.loader.package_dir", return_value=None), \
          patch("mirrordash_core.features.modules.loader.load_translations", return_value={}):
         loader._start_instance("only", "render_only", entry_point, {}, {})
@@ -1083,7 +1108,7 @@ async def test_modules_run_in_the_module_host_and_reach_the_core_only_through_it
         await _until(lambda: manager.broadcast.await_count >= 1)
         assert manager.broadcast.await_args.args[0] == {
             "position": "top_left", "module": "garage", "carousel_group": None, "carousel_interval": 15,
-            "width_percent": 0, "height_percent": 0, "opacity_percent": 100, "overflow": "scroll", "preferred_width": None, "show_in_privacy": False,
+            "carousel_mode": "turns", "width_percent": 0, "height_percent": 0, "opacity_percent": 100, "overflow": "scroll", "preferred_width": None, "show_in_privacy": False,
             "order": 0, "scripts": False, "html": "<p>closed</p>"}
         assert (tmp_path / "modules" / "data" / "garage").is_dir()
 

@@ -1,11 +1,12 @@
 # This fork
 
-A fork of [Menturan/MirrorDash](https://github.com/Menturan/MirrorDash) with two changes. Everything else is upstream's, and its documents apply.
+A fork of [Menturan/MirrorDash](https://github.com/Menturan/MirrorDash) with three changes. Everything else is upstream's, and its documents apply.
 
 | Change | Where | Why |
 | :--- | :--- | :--- |
 | **MCP**: an AI assistant runs the mirror | `mirrordash_core/features/mcp/`, one line in `app.py`, one in `admin_config.html` | Upstream wants no MCP endpoint in the core before 1.0 ([discussion 6](https://github.com/Menturan/MirrorDash/discussions/6)) |
-| **The app updates from this fork's GitHub releases**, not PyPI | `mirrordash_core/features/updates/source.py`, `service.py`, `notes.py`, `routes.py` (the update's notes), `.github/workflows/fork-release.yml` | PyPI's `mirrordash` is upstream's: the next update would replace the fork |
+| **The app updates from this fork's GitHub releases**, not PyPI | `mirrordash_core/features/updates/source.py`, `service.py`, `notes.py`, `changelog.py`, `routes.py` (the update's notes), `.github/workflows/fork-release.yml` | PyPI's `mirrordash` is upstream's: the next update would replace the fork |
+| **An emoji font** (Noto Color Emoji, 2 MB), so an emoji in a text is not an empty box | `mirrordash_core/static/fonts/`, last in the font stacks of `style.css` and `design-tokens.js` | The OS image has none ([UPSTREAM.md](UPSTREAM.md) item 1) |
 
 The OS still comes from upstream: its update bundles are signed with upstream's key, and nothing here changes the OS.
 
@@ -51,7 +52,7 @@ claude mcp add --transport http mirrordash http://mirrordash.local/mcp --header 
 | `set_github_token`, `set_api_token`, `set_mcp_token` | The tokens; a new MCP token ends the one in use |
 | `get_wifi`, `connect_wifi`, `change_admin_password` | The network the mirror is on and a change of it; the admin password, given the current one |
 
-Everything the admin page does is a tool. The ones that can't be undone or open the mirror (SSH, a reset, a restore, deleting, the tokens) are marked `destructiveHint`, so an assistant asks before it runs them. Only the admin page turns MCP on: a token can't be made without one.
+Everything the admin page does is a tool, except what came with 0.25 and 0.26: the changelogs and *Measure this mirror*. The ones that can't be undone or open the mirror (SSH, a reset, a restore, deleting, the tokens) are marked `destructiveHint`, so an assistant asks before it runs them. Only the admin page turns MCP on: a token can't be made without one.
 
 The token is its own, not the API's: it can do everything the admin page can, so a system holding the API token doesn't get that. Like the API's it travels unencrypted on the home network. The protocol is written out in `protocol.py` (JSON-RPC over one POST per message, no stream, no session) instead of taking the `mcp` package into the core's venv on the Pi.
 
@@ -63,7 +64,7 @@ Upstream's since 0.21.6 (*Settings → Developer*); the fork's own card is gone.
 
 Don't use `scripts/release.py`: it publishes to PyPI. A fork release is a GitHub release whose tag is the version in `pyproject.toml`; `fork-release.yml` runs the tests and attaches the wheel, and mirrors running the fork are then offered it under *Settings → Check for Updates* (and install it at night, if set to).
 
-1. Take upstream in: `git fetch upstream && git rebase upstream/master` (once: `git remote add upstream https://github.com/Menturan/MirrorDash`).
+1. Take upstream in, on a branch: `git fetch upstream && git merge v0.26.0` (its newest release; a merge, so `master` is never force-pushed) (once: `git remote add upstream https://github.com/Menturan/MirrorDash`).
 2. Set the version in `pyproject.toml`, and the same in `uv.lock` (the `mirrordash` package's `version`), to upstream's with `.postN`: `0.21.5.post1`, the next one from the same upstream version `0.21.5.post2`. That sorts above the upstream version it was made from and below upstream's next.
 3. Push to `master`, then `gh release create v0.21.5.post1 --repo htilly/MirrorDash --title v0.21.5.post1 --notes "..."` (`--prerelease` for a test version: only mirrors with *Test versions* on are offered it).
 
@@ -85,4 +86,4 @@ To go back to upstream: the same with plain `mirrordash`, as in [RELEASING.md](R
 ## What to know
 
 - **Safe mode runs upstream.** When the app doesn't start, the mirror runs the copy in the OS image, which is upstream's: its *Check for Updates* asks PyPI and would install upstream, and its rebuild can't find a fork version. Reinstall the fork over SSH as above.
-- **A rebase can conflict** in `service.py` and in the update tests of `tests/test_api_admin.py` when upstream changes how the app updates. `features/mcp/`, `source.py` and `tests/test_mcp.py` are new files and never do.
+- **A merge can conflict** in `service.py`, `notes.py` and in the update tests of `tests/test_api_admin.py` when upstream changes how the app updates. `features/mcp/`, `source.py` and `tests/test_mcp.py` are new files and never do.

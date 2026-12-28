@@ -506,20 +506,22 @@ def test_module_upgrade_shows_progress(page, server_url):
                                               "vcs_info": {"vcs": "git", "commit_id": "abc", "requested_revision": "v1.0.0"}})
     ep = MagicMock(dist=dist)
     with patch("mirrordash_core.features.modules.service.find_entry_point", return_value=ep), \
+         patch("mirrordash_core.features.modules.routes.find_entry_point", return_value=ep), \
          patch("mirrordash_core.features.modules.releases.fetch_json_cached", new_callable=AsyncMock,
-               return_value={"tag_name": "v1.0.1", "body": "Fixes"}), \
+               return_value=[{"tag_name": "v1.0.1", "body": "Fixes"}]), \
+         patch("mirrordash_core.features.modules.routes.fetch_json_cached", new_callable=AsyncMock,
+               return_value=[{"tag_name": "v1.0.1", "body": "Fixes"}]), \
          patch("mirrordash_core.features.modules.routes.update_modules", new_callable=AsyncMock):
         navigate_authenticated(page, server_url)
         page.wait_for_selector("h1")
         # The card's placeholders, filled by the update check exactly as on the Modules tab
         page.evaluate("""() => {
             document.body.insertAdjacentHTML('beforeend',
-                '<div id="update-badge-clock"></div><div id="update-actions-clock"></div>');
+                '<div id="update-badge-clock"></div>');
             htmx.ajax('GET', '/admin/panels/modules/check-update/clock', {target: '#update-badge-clock', swap: 'none'});
         }""")
-        upgrade = page.locator("#update-actions-clock button", has_text="Update")
-        upgrade.wait_for(state="visible")
-        upgrade.click()
+        page.locator("#update-badge-clock button", has_text="Update to v1.0.1").click()  # opens what's new
+        page.click("#modal-update-btn")
         page.click("#confirm-ok-btn")
         page.wait_for_selector("#restart-overlay", state="visible", timeout=5000)
         assert "Updating" in page.locator("#restart-overlay-title").text_content()
@@ -1764,6 +1766,65 @@ def test_a_card_with_nothing_to_show_takes_no_space_and_comes_back(page):
     assert page.evaluate("document.querySelector('[data-module=s2]').classList.contains('carousel-active')") is False
     send("s2", "two", position="top_right", order=10, carousel_group="g", carousel_interval=1)
     assert page.evaluate("document.querySelectorAll('.carousel-slide:not([hidden])').length") == 3
+
+    # a slide set to show only itself has the place to itself while it has something to show
+    alert = lambda html, mode="only": send("alert", html, position="bottom_center", order=21, carousel_group="n", carousel_mode=mode)
+    turning = lambda: page.evaluate("""() => {
+        const group = document.querySelector('#bottom_center .carousel-group-container');
+        return [group.querySelector('.carousel-active').dataset.module, shownSlides(group).length];
+    }""")
+    send("news", "news", position="bottom_center", order=20, carousel_group="n")
+    alert("")
+    assert turning() == ["news", 1]
+    alert("storm")
+    assert turning() == ["alert", 1]
+    send("news", "more news", position="bottom_center", order=20, carousel_group="n")  # an update takes nothing back
+    assert turning() == ["alert", 1]
+    alert("storm", "turns")  # the owner's other choice: they share the place
+    assert turning() == ["alert", 2]
+    alert("")
+    assert turning() == ["news", 1]
+
+
+def test_a_colour_setting_picks_with_a_swatch_the_browsers_picker_or_text(page, server_url):
+    """color_field.js: the picker shows what the text works out to and only a pick writes to it, in a plain
+    setting, in a list row, and in a row swapped in and then moved."""
+    from mirrordash_core.forms import render_array_item
+    page.goto(f"{server_url}/design#forms")
+    plain = page.locator(".component-card", has_text="Colour Picker").locator(".schema-field")
+    text, picker = plain.locator(".swatch-value"), plain.locator(".color-picker")
+    active = plain.locator(".color-swatch-btn.active")
+    assert picker.input_value() == "#ffffff" and active.get_attribute("title") == "White"
+
+    for typed, shown in (("tomato", "#ff6347"), ("#0f0", "#00ff00"), ("rgb(1, 2, 3)", "#010203")):
+        text.fill(typed)
+        assert (text.input_value(), picker.input_value(), active.count()) == (typed, shown, 0)
+    for unknown in ("", "var(--no-such-colour)", "#12"):  # nothing to show, and no swatch lit
+        text.fill(unknown)
+        assert "unknown" in picker.get_attribute("class") and active.count() == 0 and text.input_value() == unknown
+
+    picker.fill("#7c5cff")  # as the browser's picker does: input and change on the colour box
+    assert text.input_value() == "#7c5cff" and "unknown" not in picker.get_attribute("class")
+    assert plain.locator(".reset-link").is_visible()  # the form sees the pick as an edit
+    plain.locator("[title='Rose Pink']").click()
+    assert (text.input_value(), picker.input_value()) == ("var(--color-rose-pink)", "#ffccd5")
+    assert active.get_attribute("title") == "Rose Pink"
+    assert picker.bounding_box()["width"] >= 44 and picker.bounding_box()["height"] >= 44
+
+    page.add_script_tag(url="/static/admin/admin.js")  # moving rows; the admin page has it
+    row = render_array_item("modules[demo]", "entities", {"color": {"type": "string", "format": "color"}}, 2,
+                            {"color": "var(--color-ice-blue)"}, "Entity")
+    page.evaluate("""html => { const list = document.querySelector('.array-items-container');
+        list.insertAdjacentHTML('beforeend', html);
+        list.querySelectorAll('.array-item-card').forEach(row => row.open = true);
+        list.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true, detail: { target: list } })); }""", row)
+    rows = page.locator(".array-items-container").first.locator(".array-item-card")
+    assert rows.nth(2).locator(".color-picker").input_value() == "#cceeff"  # the saved var() is shown, and kept
+    assert rows.nth(2).locator(".swatch-value").input_value() == "var(--color-ice-blue)"
+    rows.nth(2).locator("button[title='Move up']").evaluate("b => b.click()")
+    rows.nth(1).locator(".color-picker").fill("#123456")
+    assert page.locator("[name='modules[demo][entities][1][color]']").input_value() == "#123456"
+    assert rows.nth(0).locator(".swatch-value").input_value() == "#ffffff"
 
 
 def test_a_fields_setting_loads_its_boxes_follows_its_row_and_shows_the_modules_error(page, server_url):

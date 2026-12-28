@@ -678,6 +678,29 @@ def test_core_update_without_a_newer_version_doesnt_restart(mock_version, mock_c
     mock_create_task.assert_not_called()
 
 
+@patch("mirrordash_core.features.updates.service.load_config", return_value={"system": {"prerelease": True}})
+@patch("mirrordash_core.features.updates.service.run_in_background", side_effect=lambda coro: coro.close())
+@pytest.mark.parametrize("needs_python", [None, "3.15"])
+@pytest.mark.parametrize("err, status, says", [
+    # uv's own words on a mirror, 85 s after the upload (2026-12-28)
+    ("error: No solution found when resolving dependencies\n  cause: Because there is no version of mirrordash==1.1.0 "
+     "and you require mirrordash==1.1.0, we can conclude that your requirements are unsatisfiable.", 409, "isn't available yet"),
+    ("error: No solution found\n  cause: there is no version of fastapi==9 and mirrordash==1.1.0 needs it", 500, "fastapi==9"),
+])
+def test_a_pinned_version_the_index_doesnt_list_yet_says_to_try_again(mock_background, mock_load, err, status, says, needs_python, client):
+    """The update check sees a version before the index uv installs from does; any other failure keeps uv's words."""
+    from mirrordash_core.features.updates import service
+    info = {**SAME_PYTHON, "needs_python": needs_python}
+    with patch.object(service, "check_core_update", AsyncMock(return_value=info)), \
+         patch.object(service, "run", AsyncMock(return_value=(0, "", ""))), \
+         patch.object(service, "uv_pip", AsyncMock(return_value=(1, "", err))), \
+         patch("mirrordash_core.features.modules.client.module_host", MagicMock()), \
+         patch("mirrordash_core.features.modules.installed.installed_modules", return_value=[]):
+        response = call(service.update_core)
+    assert response.status_code == status and says in response.json()["detail"]
+    mock_background.assert_not_called()
+
+
 @patch("mirrordash_core.features.updates.service.check_core_update", new=AsyncMock(return_value=SAME_PYTHON))
 @patch("mirrordash_core.features.updates.service.load_config")
 @patch("mirrordash_core.features.updates.service.asyncio.create_subprocess_exec", new_callable=AsyncMock)
@@ -1061,24 +1084,23 @@ def test_check_module_update_github(mock_entry_points, mock_urlopen, client):
     # Case 1: Newer release exists (v1.1.0)
     mock_resp_new = MagicMock()
     mock_resp_new.__enter__.return_value = mock_resp_new
-    mock_resp_new.read.return_value = json.dumps({"tag_name": "v1.1.0"}).encode("utf-8")
+    mock_resp_new.read.return_value = json.dumps([{"tag_name": "v1.1.0"}]).encode("utf-8")
     mock_urlopen.return_value = mock_resp_new
     
     r1 = client.get("/admin/panels/modules/check-update/mirrordash-widget-ok", headers=headers)
     assert r1.status_code == 200
-    assert "Update v1.1.0" in r1.text
-    assert "git+https://github.com/user1/mirrordash-widget-ok@v1.1.0" in r1.text
+    assert "Update to v1.1.0" in r1.text
     
     # Case 2: No newer release (v1.0.0)
     mock_resp_same = MagicMock()
     mock_resp_same.__enter__.return_value = mock_resp_same
-    mock_resp_same.read.return_value = json.dumps({"tag_name": "v1.0.0"}).encode("utf-8")
+    mock_resp_same.read.return_value = json.dumps([{"tag_name": "v1.0.0"}]).encode("utf-8")
     mock_urlopen.return_value = mock_resp_same
 
     # Within the cache TTL the earlier GitHub answer is reused (no new request per page view)
     calls = mock_urlopen.call_count
     r_cached = client.get("/admin/panels/modules/check-update/mirrordash-widget-ok", headers=headers)
-    assert "Update v1.1.0" in r_cached.text
+    assert "Update to v1.1.0" in r_cached.text
     assert mock_urlopen.call_count == calls
 
     from mirrordash_core import fetch
@@ -1873,7 +1895,7 @@ def test_a_packages_own_text_is_never_markup_in_the_admin_page():
         assert "<script>" not in page and "</textarea><" not in page
     assert notes.count("&lt;script&gt;") == 2  # the title (summary) and the notes themselves
     assert "renderNotesMarkdown" not in notes  # rendered by admin.js after the swap, not by a <script> (coding rule 5c)
-    assert 'hx-vals=\'{"package_name": "mirrordash-x"}\'' in badge and "Notes" in badge
+    assert 'hx-vals=\'{"package_name": "mirrordash-x"}\'' in notes and "Update to v9.9.9" in badge  # Update is in the modal's footer
 
 
 @pytest.mark.parametrize("case", ["off", "busy", "system first", "skipped build", "newer than skipped", "mirrordash",

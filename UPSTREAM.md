@@ -10,7 +10,7 @@ Each item: what, why, where in the code, a suggested change, and its status (`id
 
 ## 1. Emoji on the mirror
 
-**Status:** idea
+**Status:** idea (this fork brings the font with the app since 0.24.0.post3, so it needs no new OS image)
 
 **What:** let modules show emoji (🍂 🎄 ⛷️ 🐣 ☀️), as an option next to Lucide icons.
 

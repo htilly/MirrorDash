@@ -280,7 +280,7 @@ step_matter() {
   put 0644 /etc/systemd/system/mirrordash-matter.service
 }
 
-# The camera (ARCHITECTURE #71): motion and faces, in a service of its own user, on the system's Python with a venv of
+# The camera (ARCHITECTURE #72): motion and faces, in a service of its own user, on the system's Python with a venv of
 # its own (OpenCV, numpy: about 60 MB) and two ONNX models from OpenCV's model zoo (Apache-2.0), checked by sha256.
 # rpicam-apps-lite (libcamera) is Pi OS Lite's own; installed by name in case a base image leaves it out.
 step_camera() {
@@ -1028,7 +1028,7 @@ step_system_cleanup() {
   purge_installed man-db vim-tiny nano wireless-tools
   apt-get clean
   apt-get autoremove -y
-  # Pi OS Lite's remote access: no use on a mirror. Its camera apps stay: the camera service reads rpicam-vid (#71)
+  # Pi OS Lite's remote access: no use on a mirror. Its camera apps stay: the camera service reads rpicam-vid (#72)
   purge_installed rpi-connect-lite
   # Pi OS Lite's compiler (kept by dpkg-dev's recommends after step_screen's purge), whatever its version
   # (gcc-14 in trixie; not gcc-14-base, which libgcc-s1 needs), its bleeding-edge firmware tool and a

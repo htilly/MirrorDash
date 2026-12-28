@@ -63,6 +63,12 @@ STANDARD_SCHEMA = {"properties": {
     "carousel_interval": {"type": "integer", "default": 15, "title": "Switch every", "section": "when", "unit": "s",
                           "show_if": {"carousel_group": {"not": [""]}},
                           "description": "Seconds between slides."},
+    "carousel_mode": {"type": "string", "default": "turns", "enum": ["turns", "only"],
+                      "enum_titles": ["Take turns with the others", "Show only this one"],
+                      "title": "When it has something to show", "section": "when",
+                      "show_if": {"carousel_group": {"not": [""]}},
+                      "description": "Share the place, or hide the others in the group meanwhile.",
+                      "help": "Show only this one: for example a warning in the news' place. The news come back when the warning is gone."},
 }}
 STANDARD_FIELDS = list(STANDARD_SCHEMA["properties"])
 MODULE_DEFAULT_KEYS = ("show_header", "heading", "opacity_percent", "overflow")
@@ -84,7 +90,8 @@ def standard_schema_for(module_schema: dict) -> dict:
 CHOICE_FORMATS = ("list", "search")
 # A setting whose boxes the module builds (ARCHITECTURE #63): saved as {field: value} of the boxes it gave last
 FIELDS_FORMAT = "fields"
-# The colour box's swatches ("format": "color", e.g. a calendar's colour); any CSS colour may be typed beside them.
+# The colour box's swatches ("format": "color", e.g. a calendar's colour); the picker
+# beside them (color_field.js) gives any other, and any CSS colour may be typed.
 # Each swatch: (name, the value saved, the colour shown on the button)
 SWATCHES = [
     ("White", "#ffffff", "#ffffff"),

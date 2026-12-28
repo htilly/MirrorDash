@@ -1,5 +1,5 @@
 [Unit]
-Description=MirrorDash camera (motion and faces, ARCHITECTURE #71)
+Description=MirrorDash camera (motion and faces, ARCHITECTURE #72)
 # Not enabled: the core starts it when Hardware > Camera is on (features/camera): /etc forgets `systemctl enable`
 After=mirrordash.service
 Requires=mirrordash.service

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The mirror's camera (ARCHITECTURE #71): motion and who stands in front of the mirror, never a picture.
+"""The mirror's camera (ARCHITECTURE #72): motion and who stands in front of the mirror, never a picture.
 
 Runs as its own user (mirrordash-camera, the one user that may open the camera), from mirrordash-camera.service,
 which the core starts when Hardware > Camera is on. It reads small frames from `rpicam-vid` (libcamera does the

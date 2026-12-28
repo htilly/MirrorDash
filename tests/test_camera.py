@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The camera (ARCHITECTURE #71): the service's logic without a camera or OpenCV, and the core's side of it."""
+"""The camera (ARCHITECTURE #72): the service's logic without a camera or OpenCV, and the core's side of it."""
 
 import asyncio
 import importlib.util

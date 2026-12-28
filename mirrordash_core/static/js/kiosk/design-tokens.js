@@ -9,7 +9,7 @@ const DESIGN_TOKENS_CSS = `
         display: block;
         color-scheme: dark;
         box-sizing: border-box;
-        font-family: "Inter", system-ui, -apple-system, sans-serif;
+        font-family: "Inter", system-ui, -apple-system, sans-serif, "Noto Color Emoji";
     }
     :host *, :host *::before, :host *::after {
         box-sizing: border-box;
