@@ -137,6 +137,22 @@ Behind ARCHITECTURE #56.
 * A change of site while the screen is off aborted WPE 2.54.0 to 2.54.2 (`RELEASE_ASSERT(!priv->frameCallback)` in `WPEViewWayland.cpp`): `loading.html` from `file://` going on to `localhost` was such a change, 12 aborts in 12 starts with the screen turned off while loading (WPE 2.54.0-2, 2026-11-06). Cog 2.48 crashed about once a second for as long as the screen was off.
 * Fixed in 2.54.3 (WebKit 326491@main). Measured on the Pi 3B on 2026-12-18 (WPE 2.54.5-1~mirrordash3, MiniBrowser): a `file://` page going on to `http://localhost:8000/` after 4 s, the output turned off 3 s after the start: 12 of 12 runs changed site (a new WPEWebProcess each time), 0 aborted.
 * The screen off by `wlopm --off` instead of `wlr-randr --off` aborted WPE just the same, and freed about 5 MB of CMA where `wlr-randr` frees 10.
+* **Fonts that pile up** (Pi 3B, WPE 2.54.5-1~mirrordash3, 2026-12-22): the web process held 565 MB (memory and swap) after 4 days, most of it copies of the unpacked variable Inter (882 kB each, about 500 by a sample of its heap). With the screen on it stood still at 27 copies for 8 minutes of cards being drawn again; each `wlr-randr --off` and `--on` added about 55 (27, 78, 137, 197), about 60 MB. Three times off and on with other choices, copies before and after: one plain file per weight 7 and 7 (2 MB), DPMS instead of `wlr-randr` 21 and 21, the variable font with `font-optical-sizing: none` 25 and 169.
+* **Why the fonts pile up**: WebKit keeps at most 8 variations of a web font (WebKit bug 319590) and makes the rest again each time the page resolves its fonts, while the old copies wait in its font cache. WPE 2.54.5 made each size a variation of its own (`opsz`, bug 256457). In a Debian sid container (2026-12-22, a plain page with 25 sizes and weights, the output off and on 5 times): 2.54.4 6 copies all the time, 2.54.5 27 to 331. On 2.54.4 7 weights stay level and 8 grow. It falls back at about 730 copies, more than a Pi 3 has room for. The WPE nightly 331297@main does the same; reported as [WebKit bug 337264](https://bugs.webkit.org/show_bug.cgi?id=337264).
+
+## The stress test
+
+`scripts/stress_mirror.py` on a Pi 3B, app 0.25.1, WPE 2.54.5, 2026-12-22: the screen off and on, memory of the screen's processes (anonymous memory and swap).
+
+| | Memory after each time, from the third | Verdict |
+|---|---|---|
+| Inter as plain files (0.25.1) | 137 138 139 140 141 134 135 130 MB | level |
+| The variable font put back | 253 298 236 297 263 322 MB | up 63 MB, twice the level |
+
+- With the leak the memory jumps up and down once it is short, since WebKit frees some of it. The lowest values didn't rise steadily and a first version of the test passed it; the median slope finds it.
+- **One open file more each time the screen goes off and on**, also in 0.25.1: `mirrordash-screen` keeps another `/dev/dri/card0` (16 to 25 in 8 times). Its limit is 1024.
+  The cause is in WebKit, also in its main branch on 2026-12-22: labwc gives the output a new id each time it comes back, WebKit makes a `DisplayLink` for every id and never removes one (`DisplayLinkCollection`, "FIXME: Remove unused display links?"), and each holds the display open for its vblank. Six times off and on: 1 to 7 as it is, 0 to 0 with `WEBKIT_FORCE_VBLANK_TIMER=1`, which skips that code.
+  What happens at the limit, simulated on the same Pi: with the limit lowered to what the process had open (`prlimit`), it went on through 7 times off and on. It opened no more `card0`, the page loaded again when asked, and it drew as before (590 messages to labwc in 5 s, 592 before). With the limit at 65536 and 1100 more `card0` opened (`gdb`) it drew as before too (574). Not tried: video at the limit.
 
 ## MQTT against a broker
 
