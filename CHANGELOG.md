@@ -15,6 +15,32 @@ There are two kinds of releases:
 - **Emoji show on the mirror**: an emoji in a calendar event, a headline or any other text was an empty box, because the mirror had no emoji font. It now brings one, in colour.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
 
+### OS image
+
+- **Security updates**: the screen's web engine is WPE WebKit 2.54.6 (was 2.54.5), and the system has Debian's newest security fixes.
+- **Pages with several large pictures no longer crash the screen on a Raspberry Pi 3**: the web engine made picture sheets larger than its graphics chip can take.
+
+## [0.26.0] - 2026-12-28
+
+### App
+
+- **Measure this mirror** (off unless you turn it on, under *Settings → Developer*): for trying test versions and finding what gets worse over days. It notes memory, temperature and restarts every 5 minutes, shows them under *Logs → Diagnostics* and in the diagnostics download, and warns in the bell about memory that keeps growing, more memory than the version before and a screen that restarted. It turns itself off after 20 days.
+- **A colour picker for every colour setting**: beside the ready-made colours, a colour box opens your phone's or browser's own picker, for example for a calendar's colour. Colours you have already chosen stay as they are.
+- **An update tried just after a release says to wait**: a new version can take a few minutes to reach every server it is downloaded from. A test version then showed a long error; now it says to try again in a few minutes.
+
+## [0.25.1] - 2026-12-22
+
+### App
+
+- **The mirror no longer gets slower each time its screen goes off and on**: the browser kept about 60 MB of font copies every time, until a Pi 3 ran out of memory after a few days and the screen came on slowly. The font now comes as one plain file per weight. Some headings and thin texts are a few percent wider or narrower than before.
+
+## [0.25.0] - 2026-12-20
+
+### App
+
+- **Changelog on the admin page**: every module from GitHub, MirrorDash and the system have a *Changelog* link showing the 5 newest releases, the installed one marked. An update in the bell has a *What's new* link with what came in it. Both read one cached list per repository, so they use few of GitHub's 60 requests an hour.
+- **One button for a module update**: a module with a newer version shows one *Update to vX* button under its row instead of a badge and two buttons, which ran off the screen on a phone. It opens what's new, with *Update* at the bottom.
+
 ## [0.24.0] - 2026-12-19
 
 ### App

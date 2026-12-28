@@ -158,6 +158,11 @@ h2 {
 .reading-tiles { display: flex; gap: 32px; flex-wrap: wrap; }
 .reading-value { font-size: 1.8rem; font-weight: 600; color: var(--text-primary); }
 .reading-label { font-size: 0.75rem; color: var(--text-muted); }
+/* A small table of numbers, its row names at the left (Logs → Diagnostics → Measuring) */
+.figures { width: 100%; max-width: 420px; border-collapse: collapse; font-size: 0.85rem; margin: 12px 0; }
+.figures :is(th, td) { padding: 4px 0 4px 12px; text-align: right; border-bottom: 1px solid var(--card-border); }
+.figures th { font-weight: 500; color: var(--text-muted); }
+.figures th[scope="row"], .figures thead td { padding-left: 0; text-align: left; }
 /* An answer under a button (Settings → Updates): close to the button, no gap below */
 .update-result { margin: 10px 0 0 0; }
 
@@ -1517,9 +1522,17 @@ textarea.schema-textarea { min-height: 0; resize: vertical; background: #09090b;
 .array-item-fields .schema-checkboxes { flex-flow: row wrap; column-gap: 18px; font-size: 0.85rem; }  /* a row's choices side by side */
 .sub-form-group { margin-bottom: 8px; }  /* the power settings' indented groups (admin_power.html) */
 .sub-form-group > label { font-size: 0.8rem; color: #a1a1aa; display: block; margin-bottom: 4px; }
-.swatch-row { display: flex; align-items: center; gap: 10px; }
+.swatch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }  /* on a phone the value goes under the swatches */
 .swatches { display: flex; gap: 24px;  /* the hit area of each is 44 px (::after below), so they must not touch */  flex-wrap: wrap; align-items: center; }
-.swatch-value { width: 160px; }
+.color-value { flex: 1 1 212px; display: flex; gap: 8px; }
+.color-value .swatch-value { flex: 1; width: 0; min-width: 0; }
+.color-picker { flex: none; width: 44px; height: auto; min-height: 44px; padding: 0; border: 1px solid #52525b; border-radius: 6px; overflow: hidden; cursor: pointer; background: repeating-linear-gradient(45deg, #27272a 0 6px, #3f3f46 6px 12px); }
+.color-picker:focus-visible { outline: 2px solid white; outline-offset: 2px; }
+.color-picker::-webkit-color-swatch-wrapper { padding: 0; }
+.color-picker::-webkit-color-swatch { border: 0; border-radius: 0; }
+.color-picker::-moz-color-swatch { border: 0; border-radius: 0; }
+.color-picker.unknown::-webkit-color-swatch { opacity: 0; }  /* the stripes show: a colour this page can't tell */
+.color-picker.unknown::-moz-color-swatch { opacity: 0; }
 /* A list or search setting (ARCHITECTURE #48, choices.js): a search's suggestions under its box, the status under both */
 .choice-status { margin: 4px 0 0; }
 .choice-status:empty { display: none; }
@@ -1537,7 +1550,7 @@ textarea.schema-textarea { min-height: 0; resize: vertical; background: #09090b;
 /* A module's settings in its sheet (features/modules/templates/admin_module_config.html) */
 /* An icon setting: the icon typed, drawn in a box before its name */
 .icon-row { display: flex; gap: 8px; }
-.icon-preview { flex: none; aspect-ratio: 1; display: grid; place-items: center; border: 1px solid #27272a; border-radius: 6px; color: white; }
+.icon-preview { flex: none; box-sizing: border-box; width: 44px; display: grid; place-items: center; border: 1px solid #27272a; border-radius: 6px; color: white; }
 .icon-preview svg { width: 20px; height: 20px; }
 .icon-preview.unknown::after { content: "?"; color: #f59e0b; font-weight: 600; }
 
@@ -2032,6 +2045,14 @@ header {
 .notif-meta a { position: relative; color: var(--text-secondary); text-decoration: underline; }
 .notif-meta a::after { inset: -13px -6px; }
 .notif-read::after { inset: -8px; }
+/* A text link that is always there (Changelog, What's new): looks like .notif-meta a, a finger's size via ::after */
+.meta-link { position: relative; background: none; border: 0; padding: 0; font: inherit; color: var(--text-secondary); text-decoration: underline; cursor: pointer; }
+.meta-link::after { content: ""; position: absolute; inset: -13px -6px; }
+.meta-link:hover { color: white; }
+.modal-footer .meta-link { margin-right: auto; font-size: .85rem; }
+.modal-footer .meta-link i { font-size: .7rem; }
+/* "Installed" beside a release's heading in the Changelog and What's new */
+.rel-installed { display: inline-block; margin-left: 8px; padding: 1px 8px; border: 1px solid var(--border-hover); border-radius: 10px; font-size: .7rem; font-weight: 500; color: white; vertical-align: middle; }
 .notif-read { position: relative; background: none; border: 1px solid var(--border-color); border-radius: 50%; width: 28px; height: 28px; color: var(--text-secondary); font-size: .75rem; flex: none; cursor: pointer; }
 .notif-read:hover { color: white; border-color: var(--border-hover); }
 .notif-empty { color: var(--text-secondary); font-size: .85rem; padding: 16px; margin: 0; }
@@ -2440,7 +2461,7 @@ button.mirror-tile-name:focus-visible::after { outline: 2px solid var(--primary)
 .module-search { flex: 0 1 260px; min-width: 0; }
 .module-list > * + * { border-top: 1px solid var(--border-color); }
 .module-list-empty { margin: 0; padding: 14px 0; color: var(--text-muted); }
-.module-row { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 14px 0; }
+.module-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-width: 0; padding: 14px 0; }
 .module-row-icon {
     flex: none;
     display: flex;
@@ -2463,6 +2484,9 @@ button.mirror-tile-name:focus-visible::after { outline: 2px solid var(--primary)
     text-overflow: ellipsis;
 }
 .module-row-version { margin-left: 4px; color: var(--text-muted); font-size: 0.78rem; font-weight: 400; }
+/* An update waiting: a line of its own under the whole row (so a wide button never runs under Settings), lined up with
+   the name (icon 36px + gap 14px); the row's 14px gap plus 4px keep it clear of the Changelog link's 13px finger area */
+.module-update { flex-basis: 100%; margin-top: 4px; padding-left: 50px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .module-row-status { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text-secondary); font-size: 0.82rem; }
 .module-row.off .module-row-title, .module-row.off .module-row-icon { color: var(--text-muted); }
 .module-row-actions { flex: none; display: flex; align-items: center; gap: 8px; }
