@@ -1,11 +1,12 @@
 # This fork
 
-A fork of [Menturan/MirrorDash](https://github.com/Menturan/MirrorDash) with two changes. Everything else is upstream's, and its documents apply.
+A fork of [Menturan/MirrorDash](https://github.com/Menturan/MirrorDash) with three changes. Everything else is upstream's, and its documents apply.
 
 | Change | Where | Why |
 | :--- | :--- | :--- |
 | **MCP**: an AI assistant runs the mirror | `mirrordash_core/features/mcp/`, one line in `app.py`, one in `admin_config.html` | Upstream wants no MCP endpoint in the core before 1.0 ([discussion 6](https://github.com/Menturan/MirrorDash/discussions/6)) |
 | **The app updates from this fork's GitHub releases**, not PyPI | `mirrordash_core/features/updates/source.py`, `service.py`, `notes.py`, `routes.py` (the update's notes), `.github/workflows/fork-release.yml` | PyPI's `mirrordash` is upstream's: the next update would replace the fork |
+| **An emoji font** (Noto Color Emoji, 2 MB), so an emoji in a text is not an empty box | `mirrordash_core/static/fonts/`, last in the font stacks of `style.css` and `design-tokens.js` | The OS image has none ([UPSTREAM.md](UPSTREAM.md) item 1) |
 
 The OS still comes from upstream: its update bundles are signed with upstream's key, and nothing here changes the OS.
 

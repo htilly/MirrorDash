@@ -83,7 +83,7 @@
     --mirror-secondary: var(--color-standard-gray); /* #5 */
     --mirror-success: var(--color-status-online);
     --mirror-warning: var(--color-status-warning);
-    --mirror-font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mirror-font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif, 'Noto Color Emoji';
 
     /* --- Layout & Spacing --- */
     --safe-margin-top: 60px;
