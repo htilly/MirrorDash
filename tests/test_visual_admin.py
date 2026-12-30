@@ -1580,6 +1580,12 @@ def test_the_page_tells_its_load_and_shows_the_crash_guards_message(page):
     page.evaluate("window.__ws.readyState = 1; window.__ws.onopen()")
     told = json.loads(page.evaluate("window.__ws.sent[0]"))
     assert told["type"] == "page" and told["id"] and told["boot"] is None  # just loaded: no core start heard of yet
+    size = lambda: json.loads(page.evaluate("window.__ws.sent.at(-1)"))
+    width, height = page.viewport_size["width"], page.viewport_size["height"]
+    assert size() == {"type": "size", "width": width, "height": height}
+    page.set_viewport_size({"width": height, "height": width})  # the screen turned: told again
+    page.wait_for_function("w => JSON.parse(window.__ws.sent.at(-1)).width === w", arg=height)
+    page.set_viewport_size({"width": width, "height": height})
     send = lambda msg: page.evaluate("msg => window.__ws.onmessage({ data: msg })", json.dumps(msg))
     screen = {"type": "screen", "privacy": False, "privacy_shows": "monogram", "cards_over_photo": "see_through",
               "scheduled_out": []}
