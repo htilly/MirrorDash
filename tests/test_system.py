@@ -76,6 +76,7 @@ async def test_the_screen_comes_on_with_its_saved_rotation_and_resolution():
         run = AsyncMock(side_effect=lambda *args, shown=shown: randr(shown) if args == ("wlr-randr",) else (0, "", ""))
         with patch("mirrordash_core.features.hardware.display._first_wayland_screen", AsyncMock(return_value="HDMI-A-1")), \
              patch("mirrordash_core.features.hardware.display.load_config", return_value=saved), \
+             patch("mirrordash_core.features.hardware.display.SECONDS_OFF_TO_RESIZE", 0), \
              patch("mirrordash_core.features.hardware.display.run_command", run):
             assert await set_screen_power(True) is True
             assert [c.args for c in run.await_args_list] == [(*screen, "--on"), ("wlr-randr",), *sent], shown
@@ -99,6 +100,7 @@ async def test_a_lit_screen_that_lost_its_rotation_is_turned_back_but_not_foreve
     monkeypatch.setattr(display, "run_command", run)
     monkeypatch.setattr(display, "load_config", lambda: {"system": {"rotation": "left"}})
     monkeypatch.setattr(display, "_restore_tries", 0)
+    monkeypatch.setattr(display, "SECONDS_OFF_TO_RESIZE", 0)
     await display.restore_screen_settings()
     screen = ("wlr-randr", "--output", "HDMI-A-1")
     # set again, then off and on: only that gives the page's window the turned size
@@ -114,6 +116,50 @@ async def test_a_lit_screen_that_lost_its_rotation_is_turned_back_but_not_foreve
     monkeypatch.setattr(display, "_restore_tries", 0)
     await display.restore_screen_settings()
     assert len(sent) == 3 * (1 + display.RESTORE_TRIES)  # a screen that is off isn't set
+
+
+@pytest.mark.asyncio
+async def test_a_page_that_kept_the_size_of_the_wrong_rotation_gets_the_screen_off_and_on(monkeypatch):
+    """The screen was turned back, but the page stayed 1920x1080 on a 1080x1920 screen (2026-12-30)."""
+    from mirrordash_core.features.hardware import display
+    sent, pauses = [], []
+
+    async def run(*command):
+        if command == ("wlr-randr",):
+            return 0, ("HDMI-A-1 \"Samsung\"\n  Enabled: yes\n  Modes:\n    1920x1080 px, 60.000000 Hz (preferred, current)\n"
+                       "  Transform: 90\n"), ""
+        sent.append(command[-1])
+        return 0, "", ""
+
+    monkeypatch.setattr(display, "run_command", run)
+    monkeypatch.setattr(display.asyncio, "sleep", AsyncMock(side_effect=pauses.append))
+    monkeypatch.setattr(display, "load_config", lambda: {"system": {"rotation": "left"}})
+    monkeypatch.setattr(display, "_restore_tries", 0)
+    monkeypatch.setattr(display, "_page_misfit_seen", False)
+    for fits in ((1080, 1920), None):  # right, or not told: left alone
+        monkeypatch.setattr(display.manager, "page_size", fits)
+        for _ in range(3):
+            await display.restore_screen_settings()
+    assert sent == []
+    monkeypatch.setattr(display.manager, "page_size", (1920, 1080))
+    await display.restore_screen_settings()
+    assert sent == []  # it may be on its way: judged at the second look
+    await display.restore_screen_settings()
+    assert sent == ["--off", "--on"]
+    for _ in range(20):
+        await display.restore_screen_settings()
+    assert sent == ["--off", "--on"] * display.RESTORE_TRIES  # not forever
+    assert pauses == [3, 6, 9]
+
+
+def test_the_page_tells_its_size_over_the_websocket_and_nonsense_is_ignored():
+    from mirrordash_core.screen import ConnectionManager
+    manager = ConnectionManager()
+    for width, height in ((None, 5), ("1", 2), (True, 2), (0, 5), (-1, 5)):
+        manager.page_sized(width, height)
+        assert manager.page_size is None
+    manager.page_sized(1080, 1920)
+    assert manager.page_size == (1080, 1920)
 
 
 def test_a_screen_is_as_saved_only_with_its_rotation_and_any_mode_for_auto():

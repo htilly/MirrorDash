@@ -335,6 +335,15 @@ function handleServerMessage(data) {
     }
 }
 
+// The page's size: the app turns the screen off and on when the window kept the size of another rotation
+// (features/hardware/display.py)
+function tellSize() {
+    if (socket?.readyState === 1) {  // open
+        socket.send(JSON.stringify({ type: 'size', width: window.innerWidth, height: window.innerHeight }));
+    }
+}
+window.addEventListener('resize', tellSize);
+
 function connect() {
     setStatus('connecting');
     socket = new WebSocket(wsUrl);
@@ -345,6 +354,7 @@ function connect() {
         setStatus('connected');
         // Which load this is, and the core start it last heard of (null: just loaded)
         socket.send(JSON.stringify({ type: 'page', id: PAGE_ID, boot: pageBootId }));
+        tellSize();
         const statusEl = document.getElementById('ws-status');
         hideStatusTimer = setTimeout(() => statusEl.classList.add('ws-status--hidden'), 3000);
     };
