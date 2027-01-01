@@ -14,6 +14,9 @@ There are two kinds of releases:
 - **A turned screen turns back by itself**: the screen could lose its rotation after it came on in the morning, and the picture lay on its side until the rotation was saved again. The mirror now looks at the screen every few seconds and turns it back, and the picture fills the turned screen instead of staying squeezed and cut off. The page now tells the mirror its size, so a picture that is still cut off is noticed and put right.
 - **Emoji show on the mirror**: an emoji in a calendar event, a headline or any other text was an empty box, because the mirror had no emoji font. It now brings one, in colour.
 - **An AI assistant can do everything the admin page does over MCP**: the system settings (SSH, rotation, the screen's schedule), backups, Wi-Fi, MQTT and Matter, sensors and buttons, the order of the modules and their permissions, a setting's choices, a module's photos, saved logs, notifications and the reset. Photos and backups go through one-time links. What can't be undone is marked, so the assistant asks you first.
+- **Choose how dates are written**: the new *Date format* setting, under *Settings*, has 31 December 2026, December 31, 2026 and the number styles. *Automatic*, the default, follows the mirror's language. Modules have to be updated to use it.
+- **Choose an icon from a grid**: an icon setting, for example a calendar's or a Home Assistant entity's, now opens all icons to tap on, with the common ones in groups and a search. Icons you have already chosen stay as they are.
+- **Dates are chosen, not typed**: a module's setting for a day of the year, such as a birthday, can now be a day and a month to choose, and a full date a date picker. Modules have to be updated to use them.
 
 ### OS image
 
