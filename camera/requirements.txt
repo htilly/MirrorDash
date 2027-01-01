@@ -1,0 +1,6 @@
+# The camera service's own venv (/opt/mirrordash-camera/venv, scripts/configure_image.sh step_camera), on the
+# system's Python: never the app's venv, so a mirror without a camera downloads none of it with an app update.
+# Both have aarch64 wheels: nothing is built on the device. opencv 5.1's FaceDetectorYN and FaceRecognizerSF were
+# checked with the models below (2026-12-14).
+opencv-python-headless==5.1.0.95
+numpy==2.5.5

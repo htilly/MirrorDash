@@ -8,8 +8,8 @@ on, its value checked like any input from outside, never an admin action, at mos
 never one the broker kept (retained) and logged. Topics, under mirrordash/<id>:
 
   status                          online / offline (the last will)
-  <key>/state, <key>/set          the mirror's own (screen, brightness, motion, temperature, humidity, lux,
-                                  cpu_temperature, button)
+  <key>/state, <key>/set          the mirror's own (screen, brightness, motion, person, temperature, humidity,
+                                  lux, cpu_temperature, button)
   enabled/<instance>/state|set    a module instance on or off (control_modules)
   m/<instance>/<name>/state|set   what a module exposes (its config_schema.json's "exposes")
   test/set                        the admin card's test, sent by the mirror to itself (round_trip)
@@ -134,7 +134,7 @@ class MqttBridge:
 
     async def start(self) -> None:
         self._loop = asyncio.get_running_loop()
-        for event in ("hardware.motion", "hardware.climate", "hardware.light", "hardware.button"):
+        for event in ("hardware.motion", "hardware.climate", "hardware.light", "hardware.button", "hardware.person"):
             event_bus.subscribe(event, self._on_event)
         await self.restart()
 
@@ -316,7 +316,7 @@ class MqttBridge:
         (an updated module's declarations) and after Home Assistant started (its birth message)."""
         from mirrordash_core.features.hardware import display
         mqtt_config, system, modules = config.get("mqtt", {}), config.get("system", {}), config.get("modules", {})
-        fingerprint = json.dumps([mqtt_config, system.get("devices"), display.brightness_supported,
+        fingerprint = json.dumps([mqtt_config, system.get("devices"), config.get("camera"), display.brightness_supported,
                                   {instance: instance_config.get("module") for instance, instance_config in modules.items()
                                    if isinstance(instance_config, dict)}], sort_keys=True, default=str)
         if fingerprint == self._fingerprint and now - self._discovered_at < DISCOVERY_INTERVAL:
@@ -328,7 +328,7 @@ class MqttBridge:
             "device": {"identifiers": [mirror_id], "name": "MirrorDash", "manufacturer": "MirrorDash",
                        "sw_version": get_core_version()},
             "origin": origin, "availability_topic": f"{base}/status",
-            "components": self._mirror_components(mqtt_config, system, modules)}}
+            "components": self._mirror_components(mqtt_config, system, modules, config.get("camera"))}}
         shared_module_devices, self._modules = self._shared_module_devices(mqtt_config, modules, origin)
         devices.update(shared_module_devices)
         # A value it sent just before the owner stopped sharing it must not follow the clearing below
@@ -337,15 +337,15 @@ class MqttBridge:
         await self._send_discovery(client, devices)
         await self._clear_unshared_module_states(client, modules)
 
-    def _mirror_components(self, mqtt_config: dict, system: dict, modules: dict) -> dict:
+    def _mirror_components(self, mqtt_config: dict, system: dict, modules: dict, camera: dict | None = None) -> dict:
         """The mirror's own entities: its screen, CPU temperature, brightness, the sensors and buttons on its
         GPIO header, and (when the owner allows it) a switch per module instance."""
         from mirrordash_core.features.hardware import display
         from mirrordash_core.features.hardware.devices import (
             BUTTON_TYPES,
-            PRESENCE_TYPES,
             PRESS_TYPES,
             find_device,
+            has_presence_sensor,
         )
         base, mirror_id = self._base(), mqtt_config["id"]
         control = mqtt_config.get("control_screen") is True  # Home Assistant may turn the screen on/off
@@ -368,9 +368,12 @@ class MqttBridge:
             components["brightness"] = component(f"{mirror_id}_brightness", "number" if control else "sensor", "Brightness",
                                                  f"{base}/brightness/state", f"{base}/brightness/set" if control else None,
                                                  unit_of_measurement="%", **({"min": 10, "max": 100, "step": 1} if control else {}))
-        if has_device(*PRESENCE_TYPES):
+        if has_presence_sensor({"system": system, "camera": camera}):
             components["motion"] = component(f"{mirror_id}_motion", "binary_sensor", "Motion", f"{base}/motion/state",
                                              device_class="motion")
+        if (camera or {}).get("enabled") is True:  # features/camera: a name, unknown or none
+            components["person"] = component(f"{mirror_id}_person", "sensor", "Person", f"{base}/person/state",
+                                             icon="mdi:face-recognition")
         if has_device("dht11"):
             components["temperature"] = component(f"{mirror_id}_temperature", "sensor", "Temperature",
                                                   f"{base}/temperature/state", device_class="temperature",
@@ -451,10 +454,8 @@ class MqttBridge:
                 await self._publish(client, f"{base}/m/{instance}/{name}/state", "")
 
     def _states(self, config: dict, cpu: bool) -> dict[str, str]:
-        from mirrordash_core.features.hardware.devices import (
-            PRESENCE_TYPES,
-            find_device,
-        )
+        from mirrordash_core.features.camera.link import camera_link
+        from mirrordash_core.features.hardware.devices import has_presence_sensor
         from mirrordash_core.features.hardware.inputs import gpio_inputs
         from mirrordash_core.features.power.display_power import display_power_manager
         base, mqtt_config, system = self._base(), config.get("mqtt", {}), config.get("system", {})
@@ -462,8 +463,10 @@ class MqttBridge:
         states = {f"{base}/screen/state": "ON" if display_power_manager.is_on else "OFF",
                   f"{base}/privacy/state": "ON" if privacy_on(config) else "OFF",
                   f"{base}/brightness/state": str(system.get("brightness", 100))}
-        if any(find_device(system, presence_type) for presence_type in PRESENCE_TYPES):
+        if has_presence_sensor(config):
             states[f"{base}/motion/state"] = "ON" if gpio_inputs.motion_active else "OFF"
+        if (config.get("camera") or {}).get("enabled") is True:
+            states[f"{base}/person/state"] = camera_link.person or "none"
         if cpu:
             from mirrordash_core.features.dashboard.telemetry import get_cpu_temperature
             if (temperature := get_cpu_temperature()) is not None:
@@ -488,6 +491,8 @@ class MqttBridge:
             self._pending[f"{base}/{data['button']}/state"] = (json.dumps({"event_type": str(data["press"])}), False)
         if isinstance(data.get("motion"), bool):
             self._pending[f"{base}/motion/state"] = ("ON" if data["motion"] else "OFF", True)
+        if "person" in data and (data["person"] is None or isinstance(data["person"], str)):
+            self._pending[f"{base}/person/state"] = (data["person"] or "none", True)
         for key, topic in (("temperature_c", "temperature"), ("humidity", "humidity"), ("lux", "lux")):
             if is_number(data.get(key)):
                 self._pending[f"{base}/{topic}/state"] = (str(data[key]), True)

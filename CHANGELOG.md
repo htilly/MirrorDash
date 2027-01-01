@@ -17,11 +17,13 @@ There are two kinds of releases:
 - **Choose how dates are written**: the new *Date format* setting, under *Settings*, has 31 December 2026, December 31, 2026 and the number styles. *Automatic*, the default, follows the mirror's language. Modules have to be updated to use it.
 - **Choose an icon from a grid**: an icon setting, for example a calendar's or a Home Assistant entity's, now opens all icons to tap on, with the common ones in groups and a search. Icons you have already chosen stay as they are.
 - **Dates are chosen, not typed**: a module's setting for a day of the year, such as a birthday, can now be a day and a month to choose, and a full date a date picker. Modules have to be updated to use them.
+- **A Raspberry Pi camera** wakes the screen like a motion sensor and recognises the people you add, under *Hardware → Camera*. Modules can show something for whoever stands in front of the mirror, and Home Assistant gets a *Person* sensor. No picture is saved or leaves the mirror, and the camera is off in privacy mode. Needs the next OS image; face recognition needs a Pi 4 or 5.
 
 ### OS image
 
 - **Security updates**: the screen's web engine is WPE WebKit 2.54.6 (was 2.54.5), and the system has Debian's newest security fixes.
 - **Pages with several large pictures no longer crash the screen on a Raspberry Pi 3**: the web engine made picture sheets larger than its graphics chip can take.
+- **The camera works**: the image keeps Raspberry Pi's camera software and adds the camera service with face recognition (OpenCV), for *Hardware → Camera*.
 
 ## [0.26.0] - 2026-12-28
 

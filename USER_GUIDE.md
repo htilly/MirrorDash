@@ -98,6 +98,7 @@ Outside the schedule, and in *Off until woken* (Power tab), the screen can still
 Add buttons, sensors and a fan in the Hardware tab under *Sensors & inputs*; it shows how to wire each one. Some things it doesn't say:
 
 *   **Brightness on an HDMI screen** goes over the cable (DDC/CI). Some monitors have it turned off in their own menu: turn it on there and move the slider again. The official 7" touchscreen and other DSI screens use their backlight instead.
+*   **A camera** (a Raspberry Pi camera module on the connector marked **CAMERA**, between the HDMI ports and the audio jack, with the ribbon's contacts facing the HDMI ports) is turned on in the Hardware tab under *Camera*. It wakes the screen like a motion sensor and recognises the people you add there, for modules and Home Assistant. Recognising faces needs a Pi 4 or 5. No picture is saved or leaves the mirror, and privacy mode turns the camera off. A photo of someone can pass for them, so never let the *Person* sensor open a door or turn an alarm off.
 *   **Sound** (for a module that plays, like a radio) comes out of the **3.5 mm jack**, for powered speakers or headphones, or over **HDMI** if the screen has speakers; the module chooses which (the radio has a setting for it). A screen without speakers stays silent without saying so. *Volume* in the Hardware tab is the whole mirror's.
 
 ---

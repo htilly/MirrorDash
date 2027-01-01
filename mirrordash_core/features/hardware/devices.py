@@ -100,6 +100,13 @@ LONG_PRESS_CHOICES = (1.0, 1.5, 2.0, 3.0)  # seconds a button is held for a long
 DEFAULT_LONG_PRESS = 1.5
 
 
+def has_presence_sensor(config: dict) -> bool:
+    """A PIR or mmWave sensor, or the camera (features/camera): something that tells whether someone is there."""
+    camera = config.get("camera")
+    return (any(find_device(config.get("system", {}), sensor) for sensor in PRESENCE_TYPES)
+            or (isinstance(camera, dict) and camera.get("enabled") is True))
+
+
 def get_devices(system_cfg: dict) -> list[dict]:
     return system_cfg.get("devices", [])
 

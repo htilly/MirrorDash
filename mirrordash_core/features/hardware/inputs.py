@@ -102,11 +102,12 @@ class GpioInputs:
     Publishes on the event bus, for modules:
       hardware.button   {"press": "single"|"double"|"triple"|"long", "action": str,
                          "button": "button"|"button_2"|"button_3"|"button_4"}
-      hardware.motion   {"motion": bool, "sensor": "pir"|"mmwave"}   when presence starts / stops
+      hardware.motion   {"motion": bool, "sensor": "pir"|"mmwave"|"camera"}   when presence starts / stops
       hardware.climate  {"temperature_c": float, "humidity": int}    every SENSOR_INTERVAL s
       hardware.light    {"lux": float}                               every SENSOR_INTERVAL s
       hardware.fan      {"level": int, "max_level": int, "cpu_temperature_c": float}
                         every SENSOR_INTERVAL s (level 0 = off; an on/off fan has max_level 1)
+    (hardware.person, who stands in front of the camera, comes from features/camera/link.py.)
     """
 
     SENSOR_INTERVAL = 30.0
@@ -201,9 +202,13 @@ class GpioInputs:
                     self._on_button(button, value == 1)
             for sensor in PRESENCE_TYPES:
                 if code == KEYCODES[sensor]:
-                    self.presence[sensor] = value == 1
-                    self.last_motion_at = time.monotonic()
-                    event_bus.publish("hardware.motion", {"motion": self.motion_active, "sensor": sensor})
+                    self.set_presence(sensor, value == 1)
+
+    def set_presence(self, sensor: str, present: bool) -> None:
+        """A presence sensor (pir, mmwave, or the camera: features/camera) started or stopped seeing someone."""
+        self.presence[sensor] = present
+        self.last_motion_at = time.monotonic()
+        event_bus.publish("hardware.motion", {"motion": self.motion_active, "sensor": sensor})
 
     async def _publish_sensors(self) -> None:
         events = {"dht11": "hardware.climate", "light": "hardware.light"}
