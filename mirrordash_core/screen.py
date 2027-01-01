@@ -49,6 +49,8 @@ class ConnectionManager:
         self.page_stale = False
         self.reload_asked_at = float("-inf")  # never: time.monotonic() counts from boot, so 0 is "just now" on a fresh Pi
         self.played_video: set[str] = set()
+        # The page's own (width, height) in CSS pixels, as it last told; None: not told (hardware/display.py)
+        self.page_size: tuple[int, int] | None = None
 
     def saw(self, client) -> None:
         """A request from a loopback client: the mirror's own screen, whose page sends "alive" every
@@ -80,6 +82,8 @@ class ConnectionManager:
     def disconnect(self, websocket: WebSocket) -> None:
         if websocket in self.active_connections:
             self.active_connections.remove(websocket)
+            if not self.active_connections:
+                self.page_size = None
             logger.info(f"Client disconnected. Total clients: {len(self.active_connections)}")
 
     async def broadcast(self, message: dict) -> None:
@@ -112,6 +116,11 @@ class ConnectionManager:
             return False
         logger.warning("The screen's page was loaded anew without the core asking: counted as a crash")
         return True
+
+    def page_sized(self, width, height) -> None:
+        """The page tells its size on connecting and when it changes (js/kiosk/core.js)."""
+        if all(type(side) is int and 0 < side < 100_000 for side in (width, height)):
+            self.page_size = (width, height)
 
     async def _send(self, message: dict) -> None:
         # Iterate over a snapshot to avoid mutation during iteration; one stalled client must not delay the rest

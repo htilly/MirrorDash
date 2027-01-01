@@ -179,6 +179,8 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
                 if isinstance(message, dict) and message.get("type") == "video_window":
                     from mirrordash_core.features.video.window import window_reported
                     window_reported(message.get("module"), message.get("rect"))
+                elif isinstance(message, dict) and message.get("type") == "size":
+                    manager.page_sized(message.get("width"), message.get("height"))
                 elif (isinstance(message, dict) and message.get("type") == "page"  # which load (the crash guard)
                       and manager.page_loaded(message.get("id"), message.get("boot"))):
                     await guard.page_crashed(set(manager.played_video))

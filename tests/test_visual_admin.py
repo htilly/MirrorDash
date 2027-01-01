@@ -792,25 +792,145 @@ def test_the_footer_removes_the_instance_or_uninstalls_the_module_and_the_phone_
     page.set_viewport_size({"width": 1280, "height": 720})
 
 
-def test_an_icon_setting_suggests_lucide_names_and_draws_the_one_typed(page, server_url):
+def test_an_icon_setting_is_chosen_in_a_grid(page, server_url):
+    """icon_picker.js: the saved icon is drawn, every icon can be found and drawn by the name it is given, a tap
+    writes the name as an edit of the form, and Escape closes only the grid."""
     from mirrordash_core.forms import render_schema_form
     # As Home Assistant's: an icon in each item of a list (its entities)
-    entities = {"type": "array", "items": {"type": "object", "properties": {"custom_icon": {"type": "string", "format": "icon"}}}}
-    form = render_schema_form({"properties": {"entities": entities}}, {"entities": [{"custom_icon": "house"}]}, "modules[ha]")
+    icon = {"type": "string", "format": "icon", "title": "Icon"}
+    entities = {"type": "array", "items": {"type": "object", "properties": {"custom_icon": icon}}}
+    form = render_schema_form({"properties": {"entities": entities, "must": icon}, "required": ["must"]},
+                              {"entities": [{"custom_icon": "house"}], "must": "no-such-icon"}, "modules[ha]")
     navigate_authenticated(page, server_url)
     page.wait_for_function("window.lucide")
-    page.evaluate("""html => { const box = document.createElement('div'); box.id = 'icon-test'; box.innerHTML = html;
-                               document.body.append(box); setUpIconInputs(box); }""", form)
-    preview = page.locator("#icon-test .icon-preview")
-    assert preview.count() == 1
-    assert preview.locator("svg").count() == 1  # the saved one, drawn at once
-    assert page.locator("#lucide-icons option").count() > 1000
-    assert page.locator("#lucide-icons option[value='thermometer-sun']").count() == 1
+    page.evaluate("""html => { const box = document.createElement('form'); box.id = 'icon-test'; box.innerHTML = html;
+        box.style = 'position: fixed; inset: 0; z-index: 500; background: black'; document.body.append(box);
+        window.edits = []; for (const type of ['input', 'change']) box.addEventListener(type, () => edits.push(type));
+        window.escapes = 0; document.addEventListener('keydown', e => { if (e.key === 'Escape') escapes++; });
+        box.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true, detail: { target: box } })); }""", form)
     page.click("#icon-test .array-item-summary")  # the item opens, as when tapped
-    page.fill("#icon-test [data-icon-input]", "no-such-icon")
-    assert "unknown" in preview.get_attribute("class") and preview.locator("svg").count() == 0
-    page.fill("#icon-test [data-icon-input]", "thermometer-sun")
-    assert "unknown" not in preview.get_attribute("class") and preview.locator("svg").count() == 1
+    box = page.locator("[name='modules[ha][entities][0][custom_icon]']")
+    must = page.locator("[name='modules[ha][must]']")
+    drawn = page.locator("#icon-test .array-item-card .icon-preview svg")
+    dialog, cells = page.locator(".icon-picker"), page.locator(".icon-cell")
+    assert drawn.count() == 1 and page.locator("#icon-test .icon-preview.unknown").count() == 1  # the saved ones
+
+    # Every name the grid can give is one Lucide draws, here and by data-lucide on the mirror
+    assert page.evaluate("""() => { const names = [...Object.keys(lucide.icons).map(kebabIcon),
+            ...Object.values(ICON_GROUPS).flatMap(group => group.split(' '))];
+        const box = document.createElement('div');
+        box.innerHTML = names.map(name => `<i data-lucide="${name}"></i>`).join('');
+        lucide.createIcons({ root: box });
+        return [...names.filter(name => !lucide.icons[pascalIcon(name)]), ...[...box.querySelectorAll('i')].map(i => i.dataset.lucide)]; }""") == []
+
+    box.click()
+    assert dialog.is_visible() and page.locator(".icon-cell[aria-pressed=true]").first.get_attribute("title") == "house"
+    size = cells.first.bounding_box()
+    assert size["width"] >= 44 and size["height"] >= 44
+    before = cells.count()
+    page.locator(".icon-picker-body").evaluate("body => body.scrollTop = body.scrollHeight")
+    page.wait_for_function("count => document.querySelectorAll('.icon-cell').length > count", arg=before)
+    search = dialog.locator("input")
+    search.fill("garbage")
+    assert cells.count() == 0 and "garbage" in page.locator(".icon-none").inner_text()
+    search.fill("Trash 2")
+    assert cells.first.get_attribute("title") == "trash-2"
+    page.keyboard.press("Escape")  # empties the search, as a search box does
+    assert search.input_value() == "" and dialog.is_visible()
+    page.keyboard.press("Escape")
+    page.wait_for_function("!document.querySelector('.icon-picker').open", timeout=5000)
+    assert box.input_value() == "house" and page.evaluate("[edits.length, escapes]") == [0, 0]
+
+    box.press("Enter")  # opens it; it doesn't save the form
+    assert search.input_value() == ""
+    search.fill("thermometer-sun")
+    cells.first.click()
+    assert not dialog.is_visible() and box.input_value() == "thermometer-sun" and drawn.count() == 1
+    assert page.evaluate("edits") == ["input", "change"]
+    box.click()
+    dialog.locator(".icon-remove").click()
+    assert box.input_value() == "" and drawn.count() == 0
+    must.click()
+    assert dialog.is_visible() and not dialog.locator(".icon-remove").is_visible()  # a required one can't be emptied
+
+
+def test_a_day_of_the_year_is_chosen_as_a_day_and_a_month(page, server_url):
+    """month_day.js: the two drop-downs write one value, which the reset link and a list row's line follow; half
+    a date stops the save."""
+    from mirrordash_core.forms import render_schema_form
+    day = {"type": "string", "format": "month-day", "title": "First day"}
+    people = {"type": "array", "items": {"type": "object", "properties": {
+        "name": {"type": "string"}, "date": {**day, "title": "Date"}}}}
+    with patch("mirrordash_core.forms.load_config", return_value={"globals": {"language": "sv"}}):  # day first
+        form = render_schema_form({"properties": {"first": {**day, "default": "12-01"}, "people": people}},
+                                  {"first": "01-06", "people": [{"name": "Ada", "date": "2016-03-14"}]}, "modules[t]")
+    open_sheet(page, server_url)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.evaluate("""html => { const box = document.querySelector('#config-fields-global .module-config-form');
+        box.insertAdjacentHTML('afterbegin', `<div id="day-test">${html}</div>`);
+        window.edits = []; for (const type of ['input', 'change']) box.addEventListener(type, e => { if (e.target.type === 'hidden') edits.push(type); });
+        box.dispatchEvent(new CustomEvent('htmx:afterSwap', { bubbles: true, detail: { target: box.firstElementChild } }));
+        box.querySelectorAll('#day-test .array-item-card').forEach(arrayItemSummary);  // as when the sheet is swapped in
+        updateResetLinks(box); }""", form)
+    value = page.locator("[name='modules[t][first]']")
+    first = page.locator("#day-test > .schema-field").first
+    date_day, month = first.locator("[data-day]"), first.locator("[data-month]")
+    assert value.input_value() == "01-06" and date_day.input_value() == "06" and month.input_value() == "01"
+    page.wait_for_timeout(400)  # the sheet has slid to its phone place
+    boxes = [date_day.bounding_box(), month.bounding_box()]
+    assert min(round(b["height"]) for b in boxes) >= 44 and boxes[0]["y"] == boxes[1]["y"] and boxes[0]["width"] < boxes[1]["width"]
+
+    date_day.select_option("31")
+    assert value.input_value() == "01-31" and page.evaluate("edits") == ["input", "change"]
+    month.select_option("02")
+    assert value.input_value() == "02-29" and date_day.input_value() == "29"
+    assert date_day.locator("option[value='30']").is_disabled()
+
+    month.select_option("")  # clearing one clears both, and neither is then asked for
+    assert value.input_value() == "" and date_day.input_value() == ""
+    valid = "() => document.querySelector('#config-fields-global .module-config-form').checkValidity()"
+    assert first.locator("select:required").count() == 0
+    month.select_option("04")  # half a date: the day is asked for, and the sheet's save waits for it
+    assert value.input_value() == "" and month.input_value() == "04" and not page.evaluate(valid)
+    posted = []
+    page.on("request", lambda request: posted.append(request.url) if "/save?" in request.url else None)
+    page.click("#config-fields-global button[type=submit]")
+    assert first.locator(".field-error").inner_text() == "Choose both a day and a month."
+
+    first.locator(".reset-link").click()
+    assert value.input_value() == "12-01" and date_day.input_value() == "01" and month.input_value() == "12"
+    assert first.locator(".field-error").count() == 0 and posted == []
+
+    row = page.locator("#day-test .array-item-card")
+    assert row.locator(".array-item-sub").inner_text() == "14 March"
+    row.locator(".array-item-summary").click()
+    row.locator("[data-month]").select_option("05")
+    assert page.locator("[name='modules[t][people][0][date]']").input_value() == "05-14"
+    assert row.locator(".array-item-index-title").inner_text() == "Ada"
+    assert row.locator(".array-item-sub").inner_text() == "14 May"
+
+    page.set_viewport_size({"width": 1280, "height": 720})
+
+
+def test_a_month_first_date_format_puts_the_month_first(page, server_url):
+    """An English mirror: the month's drop-down and words come before the day's, and write the same value."""
+    from mirrordash_core.forms import render_schema_form
+    people = {"type": "array", "items": {"type": "object", "properties": {
+        "date": {"type": "string", "format": "month-day", "title": "Date"}}}}
+    with patch("mirrordash_core.forms.load_config", return_value={"globals": {"language": "en"}}):
+        form = render_schema_form({"properties": {"people": people}}, {"people": [{"date": "03-14"}]}, "modules[t]")
+    open_sheet(page, server_url)
+    page.evaluate("""html => { const box = document.querySelector('#config-fields-global .module-config-form');
+        box.insertAdjacentHTML('afterbegin', `<div id="day-test">${html}</div>`);
+        arrayItemSummary(box.querySelector('#day-test .array-item-card')); }""", form)
+    row = page.locator("#day-test .array-item-card")
+    assert row.locator(".array-item-sub").inner_text() == "March 14"
+    row.locator(".array-item-summary").click()
+    date_day, month = row.locator("[data-day]"), row.locator("[data-month]")
+    assert month.bounding_box()["x"] < date_day.bounding_box()["x"] and date_day.bounding_box()["width"] < month.bounding_box()["width"]
+    month.select_option("05")
+    assert page.locator("[name='modules[t][people][0][date]']").input_value() == "05-14"
+    assert row.locator(".array-item-sub").inner_text() == "May 14"
 
 
 @pytest.mark.only_browser("webkit")  # as a phone's Safari: createImageBitmap's orientation, toBlob
@@ -1580,6 +1700,12 @@ def test_the_page_tells_its_load_and_shows_the_crash_guards_message(page):
     page.evaluate("window.__ws.readyState = 1; window.__ws.onopen()")
     told = json.loads(page.evaluate("window.__ws.sent[0]"))
     assert told["type"] == "page" and told["id"] and told["boot"] is None  # just loaded: no core start heard of yet
+    size = lambda: json.loads(page.evaluate("window.__ws.sent.at(-1)"))
+    width, height = page.viewport_size["width"], page.viewport_size["height"]
+    assert size() == {"type": "size", "width": width, "height": height}
+    page.set_viewport_size({"width": height, "height": width})  # the screen turned: told again
+    page.wait_for_function("w => JSON.parse(window.__ws.sent.at(-1)).width === w", arg=height)
+    page.set_viewport_size({"width": width, "height": height})
     send = lambda msg: page.evaluate("msg => window.__ws.onmessage({ data: msg })", json.dumps(msg))
     screen = {"type": "screen", "privacy": False, "privacy_shows": "monogram", "cards_over_photo": "see_through",
               "scheduled_out": []}

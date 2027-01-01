@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The camera (ARCHITECTURE #72): the core's side of mirrordash-camera.service.
+"""The camera (ARCHITECTURE #73): the core's side of mirrordash-camera.service.
 
 The service (camera/mirrordash_camera.py in the repo, /opt/mirrordash-camera on a mirror) is the one process that
 opens the camera; the core only hears what it saw, one JSON line at a time, over its Unix socket. This file starts

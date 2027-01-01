@@ -76,7 +76,7 @@ async def set_privacy(on: bool) -> None:
         save_config(config)
     await broadcast_screen(config)
     from mirrordash_core.features.camera.link import camera_link
-    await camera_link.pause(on)  # the camera sees nothing while guests are there (ARCHITECTURE #72)
+    await camera_link.pause(on)  # the camera sees nothing while guests are there (ARCHITECTURE #73)
 
 
 async def toggle_privacy() -> None:

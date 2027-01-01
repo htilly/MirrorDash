@@ -8,9 +8,13 @@ import json
 import logging
 import re
 from dataclasses import dataclass, field
+from datetime import date
 
 from jinja2 import Environment, PackageLoader
 from markupsafe import Markup
+
+from mirrordash_core.config import load_config
+from mirrordash_core.dates import month_first
 
 logger = logging.getLogger("mirrordash.core.forms")
 
@@ -20,6 +24,10 @@ POSITIONS = ["top_left","top_center", "top_right",
              "middle_left", "middle_center", "middle_right",
              "bottom_left", "bottom_center", "bottom_right",
              "background", "foreground"]  # the full-screen layers behind and in front of the nine (ARCHITECTURE #1)
+# A "month-day" setting's drop-downs
+MONTHS = ("January", "February", "March", "April", "May", "June",
+          "July", "August", "September", "October", "November", "December")
+MONTH_DAYS = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)  # 29 February is a day: it comes back
 # Settings the core gives every module (module developers must NOT declare these in config_schema)
 STANDARD_SCHEMA = {"properties": {
     # The owner's own name for this one (features/modules/service.py instance_title); not "title", which a
@@ -125,8 +133,20 @@ def _html_id(*parts) -> str:
 def _macros():
     """templates/schema_form.html's macros, autoescaped: everything in a schema comes from a module's author."""
     env = Environment(loader=PackageLoader("mirrordash_core"), autoescape=True)
-    env.globals.update(html_id=_html_id, SWATCHES=SWATCHES)
+    env.globals.update(html_id=_html_id, SWATCHES=SWATCHES, MONTHS=MONTHS, MONTH_DAYS=MONTH_DAYS)
     return env.get_template("schema_form.html").module
+
+
+def month_day_value(value) -> str:
+    """A saved day of the year as "MM-DD" (also from an older "YYYY-MM-DD"), "" when it is no real day."""
+    match = re.fullmatch(r"(?:\d{4}-)?(\d\d)-(\d\d)", str(value).strip())
+    if not match:
+        return ""
+    try:
+        date(2000, int(match[1]), int(match[2]))  # a leap year
+    except ValueError:
+        return ""
+    return f"{match[1]}-{match[2]}"
 
 
 def _safe_properties(properties) -> dict:
@@ -157,6 +177,7 @@ class Field:
     required: bool = False  # in its schema's "required": the browser won't send the form empty (setting_rules.py)
     copy_text: str = ""  # copy_value filled in from the stored values of the form level, the row's first text
     suggestions: list = field(default_factory=list)  # names to offer in a text box (a <datalist>)
+    month_first: bool = False  # a day of the year: the month's drop-down and words before the day's
 
     @property
     def value(self) -> str:
@@ -215,6 +236,9 @@ class Field:
             return str(_macros().option_title(self.schema, self.schema["enum"].index(default))).strip()
         if self.schema.get("format") == "slider" and isinstance(default, (int, float)):
             return self.slider_text(default)
+        if self.schema.get("format") == "month-day" and (day := month_day_value(default)):
+            number, month = int(day[3:]), MONTHS[int(day[:2]) - 1]
+            return f"{month} {number}" if self.month_first else f"{number} {month}"
         if default == "":
             return "empty"
         return f"{default} {self.unit}".strip()
@@ -288,6 +312,8 @@ WIDGET_RULES = [
     (lambda key, p: p.get("type") == "string" and p.get("format") == "lan-url", "lan_url"),
     (lambda key, p: p.get("type") == "string" and p.get("format") == "icon", "icon"),
     (lambda key, p: p.get("type") == "string" and p.get("format") == "time", "time"),
+    (lambda key, p: p.get("type") == "string" and p.get("format") == "month-day", "month_day"),
+    (lambda key, p: p.get("type") == "string" and p.get("format") == "date", "date"),
 ]
 
 
@@ -319,6 +345,9 @@ def render_schema_form(schema: dict, current_values: dict, name_prefix: str = ""
         if field.copy_value:  # copy_value.js keeps it up to date from here
             field.copy_text = re.sub(r"\{(\w+)\}", lambda m: _sibling_text(m[1], properties, current_values), field.copy_value)
         widget = next((widget for matches, widget in WIDGET_RULES if matches(key, prop)), "text")
+        if widget == "month_day":
+            field.stored_value = month_day_value(field.stored_value)
+            field.month_first = month_first(load_config().get("globals", {}))
         html = _render(widget, field)
         if shared and key in shared:
             html = _macros().shared_field(field, shared[key], Markup(html))
@@ -399,7 +428,7 @@ def render_array_item(name_prefix: str, array_key: str, sub_properties: dict, in
 
 
 # A string field that names nothing a row could be called by
-_UNNAMING_FORMATS = ("password", "color", "icon", "textarea", "files", "time", "lan-url")
+_UNNAMING_FORMATS = ("password", "color", "icon", "textarea", "files", "time", "month-day", "date", "lan-url")
 
 
 def _row_summary(properties: dict, item: dict) -> str:

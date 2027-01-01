@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The Hardware tab's Camera card (ARCHITECTURE #72): the camera on or off, and the people it knows."""
+"""The Hardware tab's Camera card (ARCHITECTURE #73): the camera on or off, and the people it knows."""
 
 from fastapi import APIRouter, Depends, Request
 
